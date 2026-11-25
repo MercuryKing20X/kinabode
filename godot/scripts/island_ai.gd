@@ -180,6 +180,12 @@ func cancel(id:String)->void:
 		clear_helper(flight)
 	rows[id].flight={}
 
+func revoke_memory(id:String)->void:
+	if not rows.has(id):return
+	cancel(id)
+	rows[id].pending={}
+	rows[id].reason=""
+
 func fail(id:String,row:Dictionary,code:String)->void:
 	row.failures+=1
 	row.error=code if ERROR_TEXT.has(code) else "unavailable"
@@ -332,7 +338,9 @@ func context(id:String,row:Dictionary)->String:
 	play.sort_custom(func(a,b):return a.distance<b.distance)
 	build.sort_custom(func(a,b):return a.distance<b.distance)
 	var language:="en" if TranslationServer.get_locale().begins_with("en") else "zh"
-	var memory_scene:Dictionary={"place":actor.region_id,"people":around.people.map(func(person):return person.id),"activity":actor.get("activity",""),"query":str(row.sent_events).right(400)}
+	var memory_scene:Dictionary={"world_id":w.world_id,"place":actor.region_id,"position":w.point(actor),"people":around.people.map(func(person):return person.id),"activity":actor.get("activity",""),"query":str(row.sent_events).right(400)}
+	var camp:RefCounted=w.nearest_barbecue(id,8.0)
+	if camp!=null:memory_scene["station_id"]=camp.station.id
 	var state:Dictionary={"name":Words.resident(w,id),"persona":Personas.card(id,language).get("text",""),"around":around,"actions":w.director.brains[id].intention.basic.card(),"warehouse":w.storage.saved().items,"hunger":w.hunger.summary(id),"mood":w.hearts.dominant(id),"project":w.flower_creation.creations.projects.get(id,""),"memory_card":game.memory_books.scene_card(id,memory_scene,"group:all"),"recent_changes":w.flower_creation.creations.changes.slice(-8),"catalog":w.flower_creation.creations.catalog(),"play_sites":play.slice(0,12),"build_sites":build.slice(0,8),"events":row.sent_events,"current_plan":row.reason,"language":language}
 	if game.playground!=null and game.playground.kind.is_empty():
 		var guests:Array=w.director.routines.keys().filter(func(guest):return guest!=id and game.playground.can_invite_guest(guest))
@@ -357,7 +365,7 @@ func send_http(id:String,row:Dictionary,prompt:String)->void:
 	row.flight={"http":request}
 	request.request_completed.connect(func(status:int,code:int,_headers:PackedStringArray,body:PackedByteArray):
 		request.queue_free()
-		if rows.get(id,{})!=row:return
+		if rows.get(id,{})!=row or row.flight.get("http")!=request:return
 		if status!=HTTPRequest.RESULT_SUCCESS or code<200 or code>=300:
 			finished(id,row,{"error":"timeout" if status==HTTPRequest.RESULT_TIMEOUT else "auth" if code in [401,403] else "network"});return
 		var packet:Variant=JSON.parse_string(body.get_string_from_utf8())

@@ -69,5 +69,60 @@ func run()->void:
 	assert(imported.ok and imported.count==7)
 	assert(destination.list_for("codex","facts")[0].params.imported_world=="world-a")
 	assert(destination.import_box(zip_path,"codex","world-b").count==0)
+	check_diary(directory.path_join("diary"))
+	check_recall(directory.path_join("recall"))
 	print("MEMORY_BOX_PASS card_chars=",JSON.stringify(card).length()," sample=",JSON.stringify(card))
 	quit()
+
+func check_diary(base:String)->void:
+	var books:=Books.new()
+	assert(books.setup(base))
+	assert(books.add("codex","world-a","left","facts","a letter on the bench",{},1))
+	assert(books.add("codex","world-a","right","facts","a long walk by the sea",{},1))
+	assert(books.write_local_diary("codex","world-a",1))
+	var notes:Array=books.list_for("codex","daily")
+	var diary:Dictionary=notes[0]
+	var sources:Array=books.diary_sources(diary)
+	assert(sources.size()==2)
+	var erased:Dictionary=sources.filter(func(e):return e.event_id=="left")[0]
+	var kept:Dictionary=sources.filter(func(e):return e.event_id=="right")[0]
+	assert(books.remove(erased.id))
+	assert(books.diary_sources(books.entries[diary.id]).size()==1)
+	assert(books.render(books.entries[diary.id]).contains(kept.text))
+	assert(not books.render(books.entries[diary.id]).contains(erased.text))
+	assert(not JSON.stringify(books.memory_box.rows.codex).contains(erased.id))
+	assert(DirAccess.remove_absolute(books.directory.path_join(kept.id+".entry.json"))==OK)
+	var reopened:=Books.new()
+	assert(reopened.setup(base))
+	assert(reopened.entries.has(kept.id) and not reopened.entries.has(erased.id))
+	assert(reopened.diary_sources(reopened.entries[diary.id])[0].id==kept.id)
+	# Simulate interruption immediately after a tombstone reaches disk.
+	assert(reopened.atomic(reopened.directory.path_join("deleted.json"),{erased.id:true,kept.id:true}))
+	var recovered:=Books.new()
+	assert(recovered.setup(base))
+	assert(not recovered.entries.has(kept.id) and not recovered.entries.has(diary.id))
+	assert(not JSON.stringify(recovered.memory_box.rows.codex).contains(kept.text))
+
+func check_recall(base:String)->void:
+	var books:=Books.new()
+	assert(books.setup(base))
+	var cofish:Dictionary={"kind":"fishing_together","fish_id":"fish-one","region_id":"moon","position":[12.0,16.0]}
+	assert(books.add("codex","world-a","together","facts","waited together",{"legacy":cofish},1,"game",["codex","human"]))
+	assert(books.add("codex","world-a","catch","facts","caught one fish",{"legacy":{"kind":"fishing_catch","region_id":"moon","facts":{"fish_id":"fish-one"}}},1,"game",["codex"]))
+	var scene:Dictionary={"world_id":"world-a","place":"moon","position":Vector2(12,17),"people":["human"]}
+	assert(books.scene_card("codex",scene).experiences.size()==1)
+	assert(books.scene_card("codex",scene).experiences[0].activity=="fishing_together")
+	scene["before_day"]=0
+	assert(books.scene_card("codex",scene).experiences.is_empty())
+	scene.before_day=1
+	assert(books.scene_card("codex",scene).experiences.size()==1)
+	scene.position=Vector2(30,30)
+	assert(books.scene_card("codex",scene).experiences.is_empty())
+	scene.position=Vector2(12,17)
+	scene.world_id="world-b"
+	assert(books.scene_card("codex",scene).experiences.is_empty())
+	assert(books.add("companion-2","world-a","other-participant","facts","another resident's memory",{"legacy":cofish},1,"game",["companion-2","human"]))
+	var together:Dictionary=books.list_for("codex").filter(func(e):return e.event_id=="together")[0]
+	assert(books.remove(together.id))
+	assert(books.list_for("codex").is_empty())
+	assert(books.list_for("companion-2").size()==1)

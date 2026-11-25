@@ -2948,6 +2948,7 @@ func _need_clicked(id:String,kind:String)->void:
 	elif kind=="cat":world.cat.interact(id,"pet")
 
 func _forget_memory_source(entry:Dictionary)->void:
+	if is_instance_valid(island_ai):island_ai.revoke_memory(entry.resident_id)
 	for collection in [links,group_links]:
 		if _valid_link(collection,entry.resident_id) and collection[entry.resident_id].is_busy():collection[entry.resident_id].cancel_turn()
 	immediate_turns.erase(entry.resident_id)

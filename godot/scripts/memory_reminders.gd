@@ -92,15 +92,20 @@ func try_speak(id: String) -> bool:
 			return true
 	if local_box:
 		var books:RefCounted=world.memories.notebook
-		var card:Dictionary=books.scene_card(id,{"world_id":world.world_id,"before_day":world.days.day()-int(books.memory_box.config.get("recall_min_days",2)),"place":world.actors[id].region_id,"people":["human"],"exclude":mentioned},"group:all")
+		var camp:RefCounted=world.nearest_barbecue(id,8.0)
+		var scene:Dictionary={"world_id":world.world_id,"before_day":world.days.day()-int(books.memory_box.config.get("recall_min_days",2)),"place":world.actors[id].region_id,"position":world.point(world.actors[id]),"people":["human"],"exclude":mentioned}
+		if camp!=null:scene["station_id"]=camp.station.id
+		var card:Dictionary=books.scene_card(id,scene,"group:all")
 		for remembered in card.experiences:
 			var entry:Dictionary=books.entries[remembered.id]
 			var raw:Dictionary=entry.params.get("legacy",{})
 			var line:String=text_for(id,raw) if raw.get("kind","") in config.kinds else ""
-			if line.is_empty() and raw.get("kind","") in ["gift","gift_flower"] and "human" in entry.participants:
-				line=LocalText.text("memory.recall."+world.intelligence.tag(id)+".facts."+str(mentioned.size()%4)).replace("{memory}",remembered.text)
+			if raw.get("kind","")=="fishing_together":
+				line=LocalText.text("memory.box_shore_recall")
 			if not line.is_empty() and world.director.say_local(id,line,"memory_reminder",float(config.personal_gap),float(config.village_gap)):
 				mentioned.append(entry.id)
+				var episode:String=books.memory_box.episode(entry)
+				if episode!=entry.id:mentioned.append(episode)
 				settings.set_value(section(id),"mentioned",mentioned.slice(-4096))
 				settings.set_value(section(id),"next_after",world.forest.clock+float(config.personal_gap))
 				settings.set_value(section(),"next_after",world.forest.clock+float(config.village_gap))

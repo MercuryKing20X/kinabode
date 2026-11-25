@@ -30,6 +30,17 @@ func kind(entry:Dictionary)->String:
 func importance(entry:Dictionary)->int:
 	return int(config.importance.get(kind(entry),1))
 
+func episode(entry:Dictionary)->String:
+	var raw:Dictionary=entry.params.get("legacy",{})
+	var facts:Dictionary=raw.get("facts",raw)
+	var event:String=str(facts.get("fish_id",facts.get("activity_id","")))
+	return (entry.world_id+"|"+event).sha256_text() if not event.is_empty() else entry.id
+
+func fish_receipt(entry:Dictionary)->String:
+	var raw:Dictionary=entry.params.get("legacy",{})
+	if raw.get("kind","") not in ["fishing_catch","fishing_together"]:return ""
+	return str(raw.get("facts",raw).get("fish_id",""))
+
 func describe(entry:Dictionary)->Dictionary:
 	var legacy:Dictionary=entry.params.get("legacy",{})
 	var stamp:float=float(entry.params.get("memory_box_real_time",entry.at))
@@ -70,7 +81,7 @@ func safe_path(path:String)->bool:
 		current=current.path_join(part)
 	return true
 
-func append(entry:Dictionary)->bool:
+func append(entry:Dictionary,replace_derived:=false)->bool:
 	if entry.params.get("human_quote",false) or entry.params.get("archive_summary",false):return true
 	var folder:=box(entry.resident_id)
 	if folder.is_empty():return false
@@ -89,18 +100,59 @@ func append(entry:Dictionary)->bool:
 		sizes[entry.resident_id]=size
 	if not load_month(path,resident_rows):return false
 	rows[entry.resident_id]=resident_rows
-	if resident_rows.has(entry.id):return true
+	var existing_row:Dictionary=resident_rows.get(entry.id,{})
+	if not existing_row.is_empty() and not replace_derived:return true
 	var line:=encoded(row)
 	var bytes:=line.to_utf8_buffer().size()
-	if bytes>ROW_BYTES or int(sizes[entry.resident_id])+bytes>int(config.max_box_bytes):return false
+	var previous_bytes:=0
+	if not existing_row.is_empty():previous_bytes=encoded(existing_row).to_utf8_buffer().size()
+	if bytes>ROW_BYTES or int(sizes[entry.resident_id])+bytes-previous_bytes>int(config.max_box_bytes):return false
 	if not FileAccess.file_exists(folder.path_join("identity.json")) and not atomic_text(folder.path_join("identity.json"),JSON.stringify({"version":VERSION,"resident_id":entry.resident_id})+"\n"):return false
 	var previous:=FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
-	if not atomic_text(path,previous+line):return false
-	sizes[entry.resident_id]+=bytes
+	if not existing_row.is_empty():
+		var kept:=PackedStringArray()
+		for raw in previous.split("\n",false):
+			var saved:Variant=JSON.parse_string(raw)
+			if not saved is Dictionary:return false
+			kept.append(line if saved.get("id")==entry.id else raw+"\n")
+		previous="".join(kept)
+	else:previous+=line
+	if not atomic_text(path,previous):return false
+	sizes[entry.resident_id]+=bytes-previous_bytes
 	resident_rows[entry.id]=row
 	return true
 
 var loaded:Dictionary={}
+func recoverable_entries()->Array:
+	var result:Array=[]
+	var home:=DirAccess.open(root)
+	if home==null or not safe_path(root):return result
+	for resident in home.get_directories():
+		var folder:=box(resident)
+		if folder.is_empty():continue
+		var identity_path:=folder.path_join("identity.json")
+		if not safe_path(identity_path) or not FileAccess.file_exists(identity_path) or file_size(identity_path)>1024:continue
+		var identity:Variant=JSON.parse_string(FileAccess.get_file_as_string(identity_path))
+		if not identity is Dictionary or identity.get("version")!=VERSION or identity.get("resident_id")!=resident:continue
+		var experiences:=folder.path_join("experiences")
+		if not safe_path(experiences):continue
+		var months:=DirAccess.open(experiences)
+		if months==null:continue
+		var resident_rows:Dictionary=rows.get(resident,{})
+		var total:=0
+		for name in months.get_files():
+			var path:=experiences.path_join(name)
+			if not name.ends_with(".jsonl") or not safe_path(path):continue
+			total+=file_size(path)
+			if total>int(config.max_box_bytes):break
+			load_month(path,resident_rows)
+		rows[resident]=resident_rows
+		for row in resident_rows.values():
+			var entry:Variant=row.get("entry")
+			if entry is Dictionary and entry.get("resident_id")==resident and entry.get("id")==row.id:
+				result.append(entry.duplicate(true))
+	return result
+
 func file_size(path:String)->int:
 	var file:=FileAccess.open(path,FileAccess.READ)
 	return file.get_length() if file!=null else 0
@@ -287,13 +339,28 @@ func card(entries:Array,render:Callable,scene:Dictionary,now:float,likes:Diction
 	var place:String=str(scene.get("place",""))
 	for entry in entries:
 		if entry.layer not in ["facts","about_you"] or entry.params.get("human_quote",false) and entry.layer=="facts":continue
-		if scene.has("before_day") and (entry.world_id!=scene.get("world_id") or entry.day<=0 or entry.day>scene.before_day or entry.params.get("legacy",{}).get("kind","") not in ["meal","shared_barbecue","gift","gift_flower","fishing_catch","house_completed"]):continue
+		var raw:Dictionary=entry.params.get("legacy",{})
+		var facts:Dictionary=raw.get("facts",raw)
+		var same_world:bool=entry.world_id==scene.get("world_id")
+		var same_region:bool=not place.is_empty() and place==raw.get("region_id","")
+		var exact:=false
+		if same_world and same_region:
+			var station:String=str(scene.get("station_id",""))
+			exact=not station.is_empty() and station==facts.get("station_id")
+			var pos:Variant=raw.get("position",[])
+			if scene.has("position") and pos is Array and pos.size()==2 and (pos[0] is int or pos[0] is float) and (pos[1] is int or pos[1] is float):
+				exact=exact or Vector2(pos[0],pos[1]).distance_to(scene.position)<=8.0
+		if scene.has("before_day"):
+			if not exact or entry.day<=0 or entry.day>scene.before_day or "human" not in entry.participants:continue
+			if raw.get("kind","") not in ["meal","shared_barbecue","fishing_together"]:continue
 		if entry.id in scene.get("exclude",[]):continue
 		var text:String=render.call(entry)
 		if text.is_empty():continue
 		var action:=kind(entry)
 		var score:=float(importance(entry))+4.0/(1.0+maxf(0,now-float(entry.params.get("memory_box_real_time",entry.at)))/86400.0)
-		if not place.is_empty() and place==entry.params.get("legacy",{}).get("region_id",""):score+=4.0
+		if same_world and same_region:score+=4.0
+		if exact:score+=9.0
+		if action in ["fishing_together","shared_barbecue"]:score+=3.0
 		for person in people:
 			if person in entry.participants:score+=2.0
 		var lower:=text.to_lower()+" "+action
@@ -302,10 +369,17 @@ func card(entries:Array,render:Callable,scene:Dictionary,now:float,likes:Diction
 			var pair:=words.substr(i,2)
 			if pair.strip_edges().length()==2 and lower.contains(pair):matches[pair]=true
 		score+=minf(8.0,float(matches.size()))
-		candidates.append({"id":entry.id,"text":text.left(240),"activity":action,"score":score})
+		var group:=episode(entry)
+		if group in scene.get("exclude",[]):continue
+		candidates.append({"id":entry.id,"text":text.left(240),"activity":action,"score":score,"group":group})
 	candidates.sort_custom(func(a,b):return a.score>b.score if a.score!=b.score else a.id<b.id)
-	for item in candidates.slice(0,int(config.card_entries)):
+	var groups:Dictionary={}
+	for item in candidates:
+		if result.experiences.size()>=int(config.card_entries):break
+		if groups.has(item.group):continue
+		groups[item.group]=true
 		item.erase("score")
+		item.erase("group")
 		result.experiences.append(item)
 		if JSON.stringify(result).length()>int(config.card_chars):result.experiences.pop_back()
 	return result

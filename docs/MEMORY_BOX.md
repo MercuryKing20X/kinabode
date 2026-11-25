@@ -19,6 +19,8 @@
 
 尚未作为记忆盒真本接管：独立事实、关系、日记分卷和索引目录；整盒版本保留和恢复也未启用。旧面板继续保留原记录。
 
+记忆本能从盒子补读缺失的旧分卷；两份都还在时，旧分卷仍承载兼容状态。遗忘标记对两边都生效。日记中的本地经历可逐条忘掉，其他段落和当日无关内容保留；无法按段划分来源的模型文字仍整段撤下。重开时按遗忘标记补做未完成的清理。新共同钓鱼提醒只认实际共同下竿的收鱼地点，附近识别范围八格；共同餐提醒匹配原营火。没有可验证的地点时，不用地区或名字猜测。
+
 ## English
 
 Version 1 lives in `memory-box/<stable-resident-id>/` in the game data directory, separately from the world file. Changing the resident's appearance or model leaves the ID intact.
@@ -37,3 +39,5 @@ Writes replace a same-directory temporary file. The existing notebook still supp
 Retrieval ranks entries from the existing notebook cache by recency, importance and scene relevance. The default serialized card limit is 2,400 characters. There is no persistent index or SQLite dependency. The standalone tool is read-only and lists, searches or prints a simplified card from a folder or ZIP: `python3 scripts/memory_box.py box.zip search fishing`.
 
 Separate fact, relationship, diary and index stores, daily versions and restore are not implemented in this format yet. The existing panels retain their original records.
+
+The notebook can recover missing legacy entries from the box. When both copies exist, the legacy entry still carries compatibility state. Forget markers apply to both copies and startup replays interrupted cleanup. Individual experiences can be forgotten directly within a local diary page; unrelated parts remain. Unsegmented model writing is withdrawn as a whole if a source is revoked. New shared-fishing recalls require a real shared fishing receipt and proximity within eight tiles of its recorded location. Meal recalls match the original campfire. Neither guesses a place from names or region alone.

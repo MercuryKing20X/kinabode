@@ -102,9 +102,14 @@ func refresh()->void:
 	for entry in entries.slice(offset,offset+10):
 		var row:=HBoxContainer.new();rows.add_child(row)
 		var date:String=("第 "+str(int(entry.day))+" 天" if TranslationServer.get_locale().begins_with("zh") else "Day "+str(int(entry.day))) if entry.layer=="daily" else Time.get_date_string_from_unix_time(int(entry.at))
-		var label:=Label.new();label.text=("" if entry.params.get("writing_template","")=="diary" else date+" · ")+(books.quote_label(entry) if entry.params.get("ai_quote",false) else books.render(entry));label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(label)
+		var label:=Label.new();label.text=("" if entry.params.get("writing_template","")=="diary" else date+" · ")+(books.quote_label(entry) if entry.params.get("ai_quote",false) else books.render(entry,false));label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(label)
 		button(row,T("memory.box_forget"),func():books.remove(entry.id);refresh())
-		var photo:String=books.photo_path(str(entry.photo_id if not entry.photo_id.is_empty() else entry.params.get("attachment","")))
+		for source in books.diary_sources(entry):
+			var detail:=HBoxContainer.new();rows.add_child(detail)
+			var snippet:=Label.new();snippet.text=books.render(source).left(180);snippet.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;snippet.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail.add_child(snippet)
+			var source_id:String=source.id
+			button(detail,T("memory.box_forget"),func():books.remove(source_id);refresh())
+		var photo:String=books.entry_photo(entry)
 		if not photo.is_empty() and FileAccess.file_exists(photo):
 			var image:=preload("res://scripts/bundled_image.gd").read(photo)
 			if image!=null:

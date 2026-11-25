@@ -298,7 +298,10 @@ func fishing_together(catcher:String,fish_id:String,others:Array)->void:
 	if not world.fishing.fish.has(fish_id) or world.fishing.fish[fish_id].owner_id!=catcher:return
 	for other in others:
 		for id in [catcher,other]:
-			books.add(id,world.world_id,"fishing-together:"+fish_id+":"+other,"facts","memory.fishing_together",{"first":Text.resident(world,catcher),"second":Text.resident(world,other),"legacy":{"kind":"fishing_together","fish_id":fish_id,"catcher_id":catcher,"peer_id":other}},world.days.day(),"game",[catcher,other],world.forest.clock)
+			if id=="human":continue
+			var actor:Dictionary=world.actors[catcher]
+			var facts:Dictionary={"kind":"fishing_together","fish_id":fish_id,"catcher_id":catcher,"peer_id":other,"region_id":actor.region_id,"position":actor.position.duplicate(),"water_id":world.fishing.fish[fish_id].source_id}
+			books.add(id,world.world_id,"fishing-together:"+fish_id+":"+other,"facts","memory.fishing_together",{"first":Text.resident(world,catcher),"second":Text.resident(world,other),"legacy":facts},world.days.day(),"game",[catcher,other],world.forest.clock)
 
 # An uneventful evening still has one real observation to ground its page.
 # This observes the current night only; it cannot invent prior days or activities.
