@@ -8,7 +8,7 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--platform', choices=['all','Windows','macOS','Linux'], default='all')
 p.add_argument('--output',type=Path,default=ROOT/'build')
 a=p.parse_args();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
-version='0.8.0'
+version='0.8.1'
 readme=f'''有栖 / Kinabode v{version}
 
 打开 / Open

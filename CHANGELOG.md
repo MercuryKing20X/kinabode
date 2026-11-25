@@ -1,5 +1,18 @@
 # Changelog / 更新记录
 
+## v0.8.1 — Stability / 稳定轮
+
+- My AI checks whether Claude Code or Codex is signed in as soon as you select it. If sign-in is required, you can copy the command and check again after signing in. If the check cannot determine your status, Test Connection is still available. / 「我的 AI」选中 Claude Code 或 Codex 后立即检查登录状态。需要登录时可复制命令，登录后重新检查；查不到状态时仍可测试连接。
+- Opening My AI from a resident's card selects that resident. The About links point to the current repository. / 从居民卡打开「我的 AI」会选中该居民；「关于有栖」链接已指向现在的仓库。
+- Reuse drawing data for static props and fences, and skip the homestead's drawing checks when it is off screen. / 复用静态装饰与围栏的绘制数据，家园在屏外时跳过绘制检查。
+- Expired cat contact no longer leaves a resident marked busy; a remembered rain preference can come up again under the usual speech rules. / 摸猫结束后不会再残留忙碌标记，居民可以按原发言规则提起记住的雨天偏好。
+
+### Known issues / 已知问题
+
+- On Apple M1, the exclusive four-resident samples lowered median frame intervals, but frames above 33 ms did not decrease. Godot's main-loop monitor remains above the 16.7 ms target. / Apple M1 四居民独占样本的帧间隔中位数下降，超过 33 毫秒的帧数未减少；Godot 主循环监视器仍高于 16.7 毫秒目标。
+- The frozen suite passed 409 of 412 checks, with three existing failures, no new failures and no skips: `test_brain_30min`, `test_resident_moods`, and `test_personality_controller`. / 冻结全套 409/412，三个原有失败，零新增、零跳过：半小时行为、疲倦闲暇台词和四位居民的雨天性格反应。
+- This development version has not been packaged or published. / 此开发版本尚未打包或发布。
+
 ## v0.8.0 — AI 的世界 / The AI's World
 
 - Let your Codex, Claude Code, or compatible model move into a resident. She makes plans, takes actions, and changes the island while you watch or play alongside her. / 让自己的 Codex、Claude Code 或兼容模型住进一位居民；她会自己打算、行动、改造岛，你可以旁观或一起玩。

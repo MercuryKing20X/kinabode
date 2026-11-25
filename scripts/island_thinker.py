@@ -291,11 +291,39 @@ def run(provider, base, prompt, mailbox, timeout=FIRST_TIMEOUT):
             return {"plan": value, "exit_code": code, "stderr_summary": ""}
 
 
+def login_status(provider, work):
+    binary = executable(provider)
+    if binary is None:
+        return "unknown"
+    args = [binary, "login", "status"] if provider == "codex" else [binary, "auth", "status"]
+    if not os.environ.get("HABITAT_THINKER_FAKE_DIR"):
+        args = protected_command(args, provider, os.environ)
+    try:
+        result = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=5)
+        if provider == "claude":
+            value = json.loads(result.stdout)
+            logged_in = value.get("loggedIn") if isinstance(value, dict) else None
+            if isinstance(logged_in, bool) and result.returncode == (0 if logged_in else 1):
+                return "signed_in" if logged_in else "signed_out"
+        else:
+            lines = (result.stdout + b"\n" + result.stderr).lower().splitlines()
+            if result.returncode == 1 and b"not logged in" in [line.strip() for line in lines]:
+                return "signed_out"
+            if result.returncode == 0 and any(line.strip().startswith(b"logged in using ") for line in lines):
+                return "signed_in"
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return "unknown"
+
+
 def main():
     provider = sys.argv[1]
     mailbox = Path(sys.argv[2])
     if provider == "detect":
         result = {name: bool(executable(name)) for name in ("codex", "claude")}
+    elif provider in ("login-codex", "login-claude"):
+        result = {"login": login_status(provider.removeprefix("login-"), mailbox)}
     elif provider in ("codex", "claude"):
         with (mailbox / "input").open("rb") as stream:
             prompt = stream.read(65537)

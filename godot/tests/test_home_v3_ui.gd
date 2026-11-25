@@ -34,12 +34,14 @@ func run()->void:
 			"farms":visible_now=game.farm_panel.visible;game.farm_panel.hide()
 			"facilities":visible_now=game.leisure_panel.visible;game.leisure_panel.hide()
 			"fisheries":visible_now=game.fishing_panel.visible;game.fishing_panel.hide()
-			"autonomy_records":visible_now=game.resident_connections.visible and game.resident_connections.tabs.current_tab==2;game.resident_connections.close_panel()
+			"autonomy_records":
+				check(not game.resident_connections.visible,"retired reasoning records do not reopen a legacy drawer")
+				continue
 		check(visible_now,"handbook retains "+entry.id)
 	for id in hud.avatar_buttons:
 		hud.locate(id);check(game.view.region_id==game.world.actors[id].region_id,"avatar locates actual resident "+id)
 		hud.show_card(id);check(hud.resident_card.visible and hud.card_id==id,"bound compact card "+id)
-		hud.open_connections(id);check(game.resident_connections.selected_id==id,"intelligence uses exact selected identity "+id);game.resident_connections.close_panel()
+		hud.open_connections(id);check(game.world_door_dialog.visible and game.world_door_dialog.selected()==[id],"My AI uses exact selected identity "+id);game.world_door_dialog.hide()
 	check(game.world.actors.human.position==original.position and game.world.work.jobs.is_empty(),"opening every entry and locating never moves or acts as human")
 	check(game.links.values().all(func(link):return link._pid<=0),"UI navigation never starts model process")
 	# B: DIRECTION “去掉 ⚡，内容并回‘对话/指令’”。 Reachability assertions retained.

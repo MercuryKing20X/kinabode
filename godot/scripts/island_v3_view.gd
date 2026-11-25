@@ -27,6 +27,9 @@ var decor_ready:=false
 var decor_bakes:=0
 var decor_stamp:=""
 var decor_check_at:=0.0
+var drawn_prop_catalog:RefCounted
+var drawn_props:Array[Dictionary]=[]
+var drawn_planters:Array[Dictionary]=[]
 var location_highlight:=Vector2.ZERO
 var location_highlight_until:=-1.0
 func focus_location(point:Vector2)->void:
@@ -213,23 +216,32 @@ func visible_prop(prop:Dictionary)->bool:
 	if str(prop.get("owner","")) not in ["","human"]:return false
 	if prop.get("anchor","") in ["camp.fire","camp.crates","camp.wood","camp.bucket"]:return world.standard.ready("home.barbecue")
 	return prop.kind in ["well","notice","toolshed","asset","plant","flowers","mailbox","placard","rock","crates","bucket","campfire"]
-func decor_foreground(prop:Dictionary)->bool:
-	var at:Vector2=prop_point(prop)
+func decor_foreground(prop:Dictionary,point:Vector2=Vector2.INF)->bool:
+	var at:Vector2=point if point.is_finite() else prop_point(prop)
 	return world.actors.values().any(func(actor):return actor.region_id=="home" and at.y>world.point(actor).y and at.y-world.point(actor).y<6 and absf(at.x-world.point(actor).x)<3)
 func _extra_entries(entries:Array)->void:
+	if drawn_prop_catalog!=world.catalog:
+		drawn_prop_catalog=world.catalog
+		drawn_planters.clear()
+		drawn_props.clear()
+		var layout:Dictionary=world.catalog.regions.home.layout
+		for bed in layout.get("plaza_planters",[]):
+			var at:Array=world.map_anchor(bed.anchor)
+			drawn_planters.append({"type":"v3_prop","value":{"kind":"asset","asset":bed.tree_asset,"position":at},"y":at[1],"point":Vector2(at[0],at[1])})
+		for prop in layout.art_props:
+			var at:=prop_point(prop)
+			drawn_props.append({"type":"v3_prop","value":prop,"y":at.y,"point":at})
 	if overview and decor_ready:draw_texture_rect(static_decor.get_texture(),Rect2(screen(Vector2.ZERO),Vector2(static_decor.size)*zoom),false)
 	var clip:=get_viewport_rect().grow(280*zoom)
-	for bed in world.catalog.regions.home.layout.get("plaza_planters",[]):
-		var at:Array=world.map_anchor(bed.anchor)
-		var point:=Vector2(at[0],at[1])
-		if clip.has_point(screen(point)):
-			entries.append({"type":"v3_prop","value":{"kind":"asset","asset":bed.tree_asset,"position":at},"y":at[1],"point":point})
-	for prop in world.catalog.regions.home.layout.art_props:
-		if not visible_prop(prop):continue
-		var at:=prop_point(prop)
+	for entry in drawn_planters:
+		if clip.has_point(screen(entry.point)):entries.append(entry)
+	for entry in drawn_props:
+		var at:Vector2=entry.point
 		if not clip.has_point(screen(at)):continue
-		if overview and decor_ready and at.x>=0 and not decor_dynamic(prop) and not decor_foreground(prop):continue
-		entries.append({"type":"v3_prop","value":prop,"y":at.y,"point":at})
+		var prop:Dictionary=entry.value
+		if not visible_prop(prop):continue
+		if overview and decor_ready and at.x>=0 and not decor_dynamic(prop) and not decor_foreground(prop,at):continue
+		entries.append(entry)
 func _draw_extra_entry(entry:Dictionary)->bool:
 	if entry.type!="v3_prop":return false
 	var prop:Dictionary=entry.value

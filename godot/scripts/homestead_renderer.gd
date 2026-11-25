@@ -6,6 +6,8 @@ func draw(view: Node2D) -> void:
 	var system: RefCounted=view.world.homestead
 	var rect: Rect2=system.area()
 	var screen_rect:=Rect2(view.screen(rect.position),rect.size*32*view.zoom)
+	# Include the caption below the plot before culling the presentation.
+	if not view.get_viewport_rect().grow(320).intersects(screen_rect):return
 	if system.site.progress==0 and not system.completed():
 		if system.site.state=="unstarted" and not system.occupancy().is_empty():return
 		view.draw_rect(screen_rect,Color("dcd1a477"),false,1.5)

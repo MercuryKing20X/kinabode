@@ -44,8 +44,14 @@ func run() -> void:
 			"map":check(game.atlas.visible,"map reachable from handbook")
 			"workshop":check(game.editor.visible,"workshop reachable with original drafts")
 			"memories":check(game.memory_panel.visible,"memories reachable with original filters")
-			"residents":check(game.resident_connections.visible,"resident connections reachable")
-			"autonomy_records":check(game.resident_connections.visible and game.resident_connections.tabs.current_tab==2 and game.resident_connections.records_host.visible,"proactive records direct entry reaches existing record drawer")
+			"residents","autonomy_records":
+				check(game.world_door_dialog.visible and not game.resident_connections.visible,"legacy "+entry+" route opens My AI")
+				game.world_door_dialog.hide()
+	close_panels()
+	var settings: MenuButton=all_buttons.filter(func(button):return button.text=="设置")[0]
+	settings.get_popup().id_pressed.emit(103)
+	check(game.world_door_dialog.visible,"My AI reachable from Settings")
+	game.world_door_dialog.hide()
 	check(game.world.actors.human==human and game.world.work.jobs.is_empty(),"all handbook navigation is observational, never controls human or starts work")
 	close_panels();game.handbook_menu.show_popup();await capture("handbook");game.handbook_menu.get_popup().hide()
 	var home: MenuButton=all_buttons.filter(func(button):return button.text=="家园")[0]
@@ -65,8 +71,7 @@ func run() -> void:
 		check([game.gomoku_panel.card.visible,game.fishing_panel.visible,UI.shown(game,"res://scripts/fireside_panel.gd")!=null][index],"remaining activity entry remains reachable "+str(index))
 	close_panels();game.dialogue_button.pressed.emit();check(game.chat.visible,"bottom dialogue remains reachable")
 	game.actions_button.pressed.emit();check(game.action_dock.menu.visible,"bottom actions remain reachable")
-	var settings: MenuButton=all_buttons.filter(func(button):return button.text=="设置")[0]
-	check(settings.get_popup().item_count==3 and settings.get_popup().get_item_id(0)==101 and settings.get_popup().get_item_id(1)==0 and settings.get_popup().get_item_id(2)==1 and not settings.flat,"settings entries and opaque menu retained")
+	check(settings.get_popup().item_count==4 and settings.get_popup().get_item_id(0)==101 and settings.get_popup().get_item_id(1)==0 and settings.get_popup().get_item_id(2)==1 and settings.get_popup().get_item_id(3)==103 and not settings.flat,"settings entries and opaque menu retained with My AI")
 	check(not game.gift_panel.visible and not game.proposal_panel.visible,"gift and proposal UI occupy no space when inactive")
 	close_panels();check(F.harvest(game.world,"turnip") and F.withdraw(game.world,"human","turnip"),"gift layout uses actual human carried produce")
 	game.resident_connections.gift_requested.emit("codex");await process_frame;await process_frame

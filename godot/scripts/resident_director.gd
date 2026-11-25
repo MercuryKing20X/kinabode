@@ -187,6 +187,19 @@ func advance(delta: float) -> void:
 	for id in brains:
 		if brains[id].active():local_speech_window.emit(id)
 	if delta>0 and heart_speech_window.is_valid():heart_speech_window.call()
+	for id in brains:
+		var brain:RefCounted=brains[id]
+		if not brain.active() or brain.provider_running or not str(brain.current.get("coop","")).is_empty():continue
+		if not moods.can_speak(id) or world.days.defer_idle(id) or not can_say_local(id):continue
+		var routine:RefCounted=routines[id]
+		# Give a newly observed mood the ordinary opening before idle chatter
+		# takes it, while keeping explicit replies and real needs ahead of it.
+		var mood:String=moods.summary(id).id
+		if mood!="calm" and not moods.spoken_change.has(id):
+			if not routine.try_need_speech() and not memory_reminders.try_speak(id):
+				var before:=serial
+				routine._speak("near")
+				if serial>before and events[-1].text in world.personality.pool(id,mood):moods.spoken_change[id]=true
 	for brain in brains.values():brain.advance(delta)
 	for id in brains:
 		var r:RefCounted=routines[id]

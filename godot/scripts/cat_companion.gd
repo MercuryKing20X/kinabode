@@ -75,6 +75,16 @@ func interact(id:String,action:String)->bool:
 	return true
 func advance(delta:float)->void:
 	initialize();clock+=delta
+	for id in actor_poses.keys():
+		if clock<float(actor_poses[id].until):continue
+		actor_poses.erase(id)
+		var routine:RefCounted=world.director.routines.get(id)
+		# The unified brain does not tick the legacy routine's pose timer.
+		# Release only the exact kind installed by cat contact.
+		if routine!=null and routine.kind=="cat_pet":
+			routine.kind=""
+			routine.elapsed=0
+			world.revision+=1
 	if not discovered:
 		if world.actors.human.region_id=="home" and world.home_island.contains(world.point(world.actors.human)):
 			var at:Array=world.home_island.config.cat_home

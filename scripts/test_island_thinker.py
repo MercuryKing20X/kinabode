@@ -32,6 +32,27 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class ThinkerTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "fixture uses a POSIX executable script")
+    def test_login_status_uses_only_auth_commands(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.dict(os.environ, HABITAT_THINKER_FAKE_DIR=directory):
+                for provider, argv, yes, no in (
+                    ("codex", ["login", "status"], "Logged in using ChatGPT", "Not logged in"),
+                    ("claude", ["auth", "status"], '{"loggedIn": true}', '{"loggedIn": false}'),
+                ):
+                    self.assertEqual(thinker.login_status(provider, root), "unknown")
+                    cli = root / provider
+                    for raw, code, expected in ((yes, 0, "signed_in"), (no, 1, "signed_out"),
+                                                ("unexpected", 1, "unknown")):
+                        cli.write_text(f"#!{sys.executable}\nimport sys\n"
+                                       f"assert sys.argv[1:] == {argv!r}\n"
+                                       f"print({raw!r}); sys.exit({code})\n")
+                        cli.chmod(0o700)
+                        self.assertEqual(thinker.login_status(provider, root), expected)
+                cli.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
+                self.assertEqual(thinker.login_status("claude", root), "unknown")
+
     def test_feature_list_failure_keeps_core_and_mcp_blocks(self):
         args = thinker.command("codex", "codex", "/tmp/fixture", ("fixture",), None)
         self.assertNotIn("--disable", args)

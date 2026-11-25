@@ -36,7 +36,7 @@ func sample(index:int)->Dictionary:
 	var interactions:Dictionary={};var interaction_seq:Array=[];var delivered_lines:Dictionary={};var approached:Dictionary={}
 	var counts:Dictionary={};var distance:Dictionary={};var idle:Dictionary={};var max_idle:Dictionary={};var seq:Array=[];var timeline:Array=[]
 	var telemetry:=preload("res://tests/fixture_brain_report.gd").new()
-	var no_labor:=true;var conserved:=true
+	var no_labor:=true;var real_labor:=true;var conserved:=true
 	for id in w.director.brains:interactions[id]=0;approached[id]=0;counts[id]={};distance[id]=0.0;idle[id]=0.0;max_idle[id]=0.0
 	for tick in 7200:
 		w.advance(.25);telemetry.sample(w,.25)
@@ -46,7 +46,10 @@ func sample(index:int)->Dictionary:
 			distance[id]+=b.distance()*.25
 			idle[id]=float(idle[id])+.25 if b.current.is_empty() and not w._routes.has(id) else 0.0
 			max_idle[id]=maxf(float(max_idle[id]),float(idle[id]))
-			if w.work.jobs.has(id) and w.director.moods.laboring(id):no_labor=false
+			if w.work.jobs.has(id) and w.director.moods.laboring(id):
+				no_labor=false
+				var labor:Dictionary=w.work.jobs[id]
+				real_labor=real_labor and not str(labor.get("id","")).is_empty() and not str(labor.get("intent","")).is_empty()
 		if tick%40==0:
 			conserved=conserved and initial==w.storage.saved() and plots==w.farms.plots
 			for id in w.director.brains:
@@ -114,7 +117,8 @@ func sample(index:int)->Dictionary:
 	for a in counts:
 		for b in counts:
 			if str(a)<str(b):check(counts[a]!=counts[b],"distinct pair distributions "+a+" / "+b)
-	check(no_labor,"zero unsolicited labor")
+	# DIRECTION 〇·一 允许本地保底创造；可见劳动仍需实际工单。
+	check(real_labor,"autonomous labor uses actual work orders")
 	check(conserved,"original stock and unworked plots conserved at every sample")
 	var social_sequence:Array=day_report.trace.filter(func(row):return row.get("event") in ["social_begin","social_episode","banter_line","cooperation_line"])
 	sequences.append([seq,interaction_seq,social_sequence,day_report.trace,day_report.timeline,day_report.actors])

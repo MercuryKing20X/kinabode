@@ -46,7 +46,15 @@ func run()->void:
 	pool.factory=func(_id):return Stub.new()
 	var title:Node=load("res://scenes/title.tscn").instantiate();root.add_child(title);current_scene=title;await frames()
 	check(await UI.click(self,title.menu.get_node("connections")),"1: title connection page mouse click")
-	await frames();var panel:Node=title.connection_panel
+	await frames()
+	var my_ai:Node=title.connection_panel
+	check(my_ai.visible and my_ai.sources.item_count==4 and my_ai.picks.size()==4,"My AI shows current providers and the four island residents")
+	check(pool.links.values().all(func(link):return link.chats==0),"opening My AI does not start legacy inference")
+	my_ai.hide()
+	# Exercise retained compatibility transport behavior independently of the
+	# current title route, which no longer mounts the legacy overview.
+	var panel:Node=preload("res://scripts/connection_overview.gd").new()
+	title.add_child(panel);panel.setup(dir);panel.open();await frames()
 	check(not pool.external("codex") and not pool.settings.get_value("connection","shared_test",true),"retired transports normalized on load")
 	check(UI.descendants(panel).filter(func(n):return n is OptionButton and str(n.name).begins_with("api_")).all(func(n):return n.item_count==3),"three choices per resident")
 	check(await UI.click(self,panel.buttons.codex),"3: connect click")

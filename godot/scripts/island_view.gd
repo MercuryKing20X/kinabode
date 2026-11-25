@@ -24,6 +24,7 @@ var last_human_region := "home"
 var placement_recipe := ""
 const Layout = preload("res://scripts/home_layout.gd")
 var scenery: Array = []
+var fence_draw_entries:Dictionary={}
 const Ambience = preload("res://scripts/environment_motion.gd")
 var camp_textures: Dictionary = {}
 const Motion = preload("res://scripts/actor_motion.gd")
@@ -1187,12 +1188,20 @@ func _draw_house(site: Dictionary) -> void:
 		draw_string(font, p, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cb"))
 
 func _add_fence_entries(entries: Array, start: Vector2, end: Vector2) -> void:
+	var key:=Vector4(start.x,start.y,end.x,end.y)
+	if fence_draw_entries.has(key):
+		entries.append_array(fence_draw_entries[key])
+		return
 	var horizontal := absf(start.x - end.x) > absf(start.y - end.y)
 	var count := maxi(1, int(ceil(start.distance_to(end) / (3.8 if horizontal else 2.2))))
+	var pieces:Array=[]
 	for i in range(count):
 		var a := start.lerp(end, float(i) / count); var b := start.lerp(end, float(i + 1) / count)
 		var midpoint := (a + b) / 2
-		entries.append({"type": "fence", "y": midpoint.y, "value": {"position": [midpoint.x, midpoint.y], "start": a, "end": b}})
+		pieces.append({"type": "fence", "y": midpoint.y, "value": {"position": [midpoint.x, midpoint.y], "start": a, "end": b}})
+	if fence_draw_entries.size()>=256:fence_draw_entries.clear()
+	fence_draw_entries[key]=pieces
+	entries.append_array(pieces)
 
 func default_zoom(id:String,point:Vector2)->float:
 	return camera_defaults.at(world,id,point)

@@ -39,7 +39,12 @@ func run() -> void:
 	panel=game.resident_connections
 	await pair("home-layout")
 	game._select_chat("codex");game.chat_input.text="保留给小白的草稿"
-	game._handbook_selected("residents");panel.select_resident("companion-2")
+	game._handbook_selected("residents")
+	check(game.world_door_dialog.visible and not panel.visible,"old connection entry opens My AI")
+	check(game.chat_actor=="codex" and game.chat_input.text=="保留给小白的草稿","opening My AI preserves the direct draft")
+	game.world_door_dialog.hide()
+	# Compatibility controls still exist for resident details and inner voice.
+	game._open_model_settings("companion-2")
 	check(not game.action_dock.visible,"drawer hides contextual action strip without stopping activity")
 	check(game.chat_actor=="codex" and game.chat_input.text=="保留给小白的草稿","browsing residents does not change direct recipient or draft")
 	check(panel.resident_ids.size()==game.world.actors.size()-1 and panel.resident_ids.has("npc.mira"),"list includes all configured residents, excluding human")

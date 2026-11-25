@@ -124,7 +124,7 @@ static func helper(base:String,kind:String,input:String="",first:bool=true)->Dic
 	if file==null:
 		clear_helper({"path":mailbox});return {}
 	file.store_string(input);file.close()
-	var seconds:=5 if kind=="detect" else FIRST_CLI_SECONDS if first else LATER_CLI_SECONDS
+	var seconds:=5 if kind=="detect" or kind.begins_with("login-") else FIRST_CLI_SECONDS if first else LATER_CLI_SECONDS
 	var job:={"pid":OS.create_process(python(),[path,kind,mailbox,"first" if first else "later"]),"path":mailbox,"deadline":Time.get_ticks_msec()+seconds*1000+HELPER_GRACE_MS}
 	if job.pid<=0:
 		clear_helper(job);return {}

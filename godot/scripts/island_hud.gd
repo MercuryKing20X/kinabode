@@ -489,9 +489,10 @@ func open_appearance(id:String)->void:
 	if not game.world.actors.has(id):return
 	resident_card.hide()
 	wardrobe.open_for(id)
-func open_connections(_id:String)->void:
+func open_connections(id:String)->void:
 	resident_card.hide()
 	if not game.world_door_dialog.visible:game._toggle_resident_connections()
+	if not id.is_empty():game.world_door_dialog.select_resident(id)
 func open_inner_voice(id:String)->void:
 	resident_card.hide()
 	game.world_door_dialog.hide()

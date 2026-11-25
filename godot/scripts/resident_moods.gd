@@ -11,6 +11,7 @@ var states: Dictionary={}
 var labor: Dictionary={}
 var resting: Dictionary={}
 var changed_at: Dictionary={}
+var spoken_change:Dictionary={}
 var last_input:=0.0
 var next_check:=0.0
 func _init(source: RefCounted) -> void:
@@ -33,7 +34,7 @@ func valid_config(value: Variant) -> bool:
 	return true
 func player_input() -> void:last_input=world.director.time
 func reset() -> void:
-	states.clear();labor.clear();resting.clear();changed_at.clear()
+	states.clear();labor.clear();resting.clear();changed_at.clear();spoken_change.clear()
 	last_input=world.director.time;next_check=world.director.time
 func summary(id: String) -> Dictionary:
 	if id=="human" or not world.director.routines.has(id):return {}
@@ -83,7 +84,7 @@ func advance(delta: float) -> void:
 	for id in world.director.routines:
 		var next:=desired(id);var current: Dictionary=summary(id)
 		if not states.has(id) or (next!=current and world.director.time-float(changed_at.get(id,0))>=float(config.minimum_hold)):
-			states[id]=next;changed_at[id]=world.director.time
+			states[id]=next;changed_at[id]=world.director.time;spoken_change.erase(id)
 			if current!=next:world.revision+=1
 func can_speak(id: String,context:String="") -> bool:
 	var routine: RefCounted=world.director.routines[id]

@@ -23,6 +23,12 @@ var test_status:Label
 var cli_timeout:Label
 var recovery:Label
 var auth_copy:Button
+var login_hint:Label
+var login_copy:Button
+var login_retry:Button
+var login_job:Dictionary={}
+var login_state:=""
+var login_source:=""
 var test_job:Dictionary={}
 var test_source:=""
 var test_result:=""
@@ -81,7 +87,7 @@ func setup(host:Node)->void:
 	for id in Brain.PROVIDERS:
 		sources.add_item(Brain.PROVIDERS[id]);sources.set_item_metadata(sources.item_count-1,id)
 		if saved.provider==id:sources.select(sources.item_count-1)
-	sources.item_selected.connect(func(_index):refresh_fields())
+	sources.item_selected.connect(func(_index):check_login())
 	var settings:=Brain.Credentials.read_settings(game.data_dir)
 	api_options=VBoxContainer.new();body.add_child(api_options)
 	api_base=LineEdit.new();api_base.text=str(settings.get_value("openai","base","https://api.openai.com/v1"));api_options.add_child(api_base)
@@ -97,6 +103,13 @@ func setup(host:Node)->void:
 		pick.toggled.connect(func(_value):refresh_fields())
 	multi=label(body,"")
 	move_in=button(body,"",connect_ai);move_in.name="MyAIMoveIn";bind_text(move_in,"3. 住进来","3. Move in")
+	login_hint=label(body,"");login_hint.name="MyAILoginHint"
+	var login_actions:=HBoxContainer.new();body.add_child(login_actions)
+	login_copy=button(login_actions,"",func():DisplayServer.clipboard_set("claude" if login_source=="claude" else "codex login"))
+	login_copy.name="MyAICopyLoginCommand"
+	bind_text(login_copy,"复制登录命令","Copy sign-in command")
+	login_retry=button(login_actions,"",check_login);login_retry.name="MyAIRecheckLogin"
+	bind_text(login_retry,"重新检查","Check again")
 	summary=label(body,"")
 	retry_button=button(body,"",func():
 		game.island_ai.retry()
@@ -147,12 +160,21 @@ func finish_setup()->void:
 	visibility_changed.connect(func():
 		if visible and detection.is_empty():
 			detection=Brain.helper(game.data_dir,"detect")
+		if visible:check_login()
 		refresh())
 	Text.events.changed.connect(refresh_locale)
 	refresh_sources()
 	hide()
 
 func _process(_delta:float)->void:
+	if not login_job.is_empty():
+		var login_reply:=Brain.poll(login_job)
+		if not login_reply.is_empty():
+			Brain.clear_helper(login_job)
+			login_job={}
+			login_state=str(login_reply.get("login","unknown"))
+			if login_state=="signed_in" and test_source==login_source and test_result=="auth":test_result=""
+			refresh_fields()
 	if not test_job.is_empty():
 		var reply:=Brain.poll(test_job)
 		if not reply.is_empty():
@@ -180,6 +202,16 @@ func _process(_delta:float)->void:
 func _exit_tree()->void:
 	if detection.has("pid"):Brain.clear_helper(detection)
 	if test_job.has("pid"):Brain.clear_helper(test_job)
+	if login_job.has("pid"):Brain.clear_helper(login_job)
+
+func check_login()->void:
+	if login_job.has("pid"):Brain.clear_helper(login_job)
+	login_job={}
+	login_source=str(sources.get_selected_metadata())
+	if login_source in ["claude","codex"]:
+		login_job=Brain.helper(game.data_dir,"login-"+login_source)
+	login_state="unknown" if login_job.is_empty() else "checking"
+	refresh_fields()
 
 func refresh_sources()->void:
 	var index:=0
@@ -200,7 +232,15 @@ func refresh_fields()->void:
 	api_options.visible=source=="api"
 	local_model.visible=source=="local"
 	var count:=selected().size()
-	move_in.disabled=count==0
+	var needs_login:=source==login_source and login_state=="signed_out"
+	move_in.disabled=count==0 or needs_login
+	move_in.text=phrase("3. 住进来（需先登录）","3. Move in (sign in first)") if needs_login else phrase("3. 住进来","3. Move in")
+	login_hint.visible=source==login_source and login_state in ["checking","signed_out"]
+	login_hint.text=phrase("正在检查登录…","Checking sign-in…") if login_state=="checking" else (
+		phrase("在终端运行 claude，按提示登录。","Run claude in Terminal and follow the sign-in prompts.") if source=="claude" else
+		phrase("在终端运行 codex login，按提示登录。","Run codex login in Terminal and follow the prompts."))
+	login_copy.visible=needs_login
+	login_retry.visible=source==login_source and login_state in ["signed_out","unknown"] and source in ["claude","codex"]
 	multi.text=phrase("多位居民会分别思考，消耗更多额度。","Each resident thinks separately and uses more quota.")
 	multi.visible=count>1
 	test_button.visible=source in ["codex","claude"]
@@ -232,6 +272,11 @@ func test_connection()->void:
 
 func selected()->Array:
 	return picks.keys().filter(func(id):return picks[id].button_pressed)
+
+func select_resident(id:String)->void:
+	if not picks.has(id):return
+	for candidate in picks:picks[candidate].set_pressed_no_signal(candidate==id)
+	refresh_fields()
 
 func connect_ai()->void:
 	var source:String=sources.get_selected_metadata()

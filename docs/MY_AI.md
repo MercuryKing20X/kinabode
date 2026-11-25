@@ -5,3 +5,5 @@
 「测试连接」独立验证所选来源，不改变居民绑定。点「住进来」才开始生成居民打算，可在右上角查看状态并重接。首次请求和测试最多等待 90 秒，已接通后的请求最多 60 秒。 / Test Connection checks your provider without changing residents. Move In starts the resident’s planning; the island status shows progress and reconnection options. First and test requests wait up to 90 seconds; later requests wait up to 60 seconds.
 
 开发时用假进程和临时游戏目录。协议集成请见[高级](AI_CONNECTION.md#高级--advanced)。 / Use fake processes and temporary game data for development. See [Advanced](AI_CONNECTION.md#高级--advanced) for integration.
+
+选 Codex 或 Claude Code 时，「我的 AI」先检查本机登录状态，最多等 5 秒，不调用模型。提示未登录时可复制命令，登录后点「重新检查」。查不到状态时仍可测试连接。 / My AI checks local sign-in when you choose Codex or Claude Code, with a five-second deadline and no model call. If asked to sign in, copy the command and then select **Check again**. You can still test the connection if the check can't determine your status.

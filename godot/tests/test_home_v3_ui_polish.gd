@@ -23,7 +23,7 @@ func run()->void:
 	# Model-only question/proposal fixtures explicitly install the optional controller; identity remains local.
 	game.world.director.set_controller("codex","model")
 
-	check(hud.residents_title.text=="居民 · 连接","explicit fixed panel title")
+	check(hud.residents_title.text=="居民","explicit resident panel title")
 	check(hud.resident_rows.size()==game.world.director.routines.size(),"all residents are dynamic rows")
 	var actor:String=game.world.director.routines.keys()[0]
 	var click:=InputEventMouseButton.new();click.pressed=true;click.button_index=MOUSE_BUTTON_LEFT;hud.avatar_input(actor,click)
@@ -36,8 +36,8 @@ func run()->void:
 	hud.show_card(actor);card_button("交给她").pressed.emit();check(game.assign and game.chat_actor==actor,"assignment route selects exact resident");game.assign=false
 	hud.show_card(actor);card_button("叫她过来").pressed.emit();check(game.world.work.jobs.has(actor) or game.world._routes.has(actor),"explicit come-near uses existing engine order")
 	card_button("停止").pressed.emit();check(not game.world.work.jobs.has(actor) and not game.world._routes.has(actor),"stop uses original owned cancellation")
-	card_button("智能 / 居民连接").pressed.emit();check(game.resident_connections.visible,"intelligence opens full existing connection page");game.resident_connections.close_panel()
-	hud.refresh();hud.manage_connections.pressed.emit();check(game.resident_connections.visible,"header management opens existing full page");game.resident_connections.close_panel()
+	card_button("我的 AI").pressed.emit();check(game.world_door_dialog.visible and game.world_door_dialog.selected()==[actor],"resident card opens My AI for that resident");game.world_door_dialog.hide()
+	hud.refresh();hud.manage_connections.pressed.emit();check(game.world_door_dialog.visible,"header management opens My AI");game.world_door_dialog.hide()
 	check(hud.avatar_marks["codex"].texture!=null and not hud.avatar_buttons["codex"].text.contains("Codex") and game._resident_connection_snapshot("codex").origin=="智能小白（本地预设）","idle row omits source; optional model retains local preset identity")
 	game.connection_ui_states["codex:direct"]="ready";hud.refresh();check(not hud.resident_status("codex").busy and not hud.avatar_buttons["codex"].text.contains("Codex"),"ready connection does not add a source label")
 	game.links["codex"]=BusyAdapter.new();check(hud.resident_status("codex").busy,"busy adapter retains honest thinking flag, zero real process");hud.refresh();check(hud.connection_lights["codex"].text=="●","busy row uses one fixed dot without source or animated syllables");game.links.erase("codex");game.connection_ui_states.erase("codex:direct")

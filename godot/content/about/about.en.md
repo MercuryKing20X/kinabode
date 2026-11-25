@@ -89,7 +89,7 @@ Some optional appearances are based on fan designs shared online. This project i
 ## Contact and contribute
 
 - **Douyin:** MercuryFantasy
-- **GitHub:** https://github.com/shuixingking/kinabode
+- **GitHub:** https://github.com/MercuryKing20X/kinabode
 - Questions, ideas, and code contributions are welcome. See `CONTRIBUTING.md`.
 
 November 2026 · Mercury
