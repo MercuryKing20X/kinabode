@@ -38,8 +38,8 @@ func deadline(part: String) -> float:
 	var value: Variant=settings.get_value(part,"next_after",0.0)
 	if not (value is float or value is int) or not is_finite(value) or value<0:return INF
 	return float(value)
-func eligible(id: String) -> bool:
-	if not world.director.model_controlled(id):return false
+func eligible(id: String, local_box:=false) -> bool:
+	if not local_box and not world.director.model_controlled(id):return false
 	if config.is_empty() or settings==null or path.is_empty() or id=="human" or not world.director.routines.has(id):return false
 	var routine: RefCounted=world.director.routines[id];var actor: Dictionary=world.actors[id]
 	if world.director.brains.has(id) and (world.director.brains[id].provider_running or not str(world.director.brains[id].current.get("coop","")).is_empty()):return false
@@ -76,12 +76,37 @@ func text_for(id: String,entry: Dictionary) -> String:
 	if entry.kind=="gomoku_match" and int(facts.move_count)<1:return ""
 	return str(config.lines[entry.kind])
 func try_speak(id: String) -> bool:
-	if not eligible(id):return false
+	var local_box:bool=not world.director.model_controlled(id) and world.memories.notebook!=null
+	if not eligible(id,local_box):return false
 	var routine: RefCounted=world.director.routines[id]
 	if routine.time<float(checks_after.get(id,0)):return false
 	checks_after[id]=routine.time+float(config.check_interval)
 	var mentioned: Variant=history(id)
 	if mentioned==null:return false
+	if world.memories.notebook!=null and world.memories.notebook.forgotten_notice.has(id):
+		if world.director.say_local(id,LocalText.text("memory.box_forgot_something"),"memory_reminder",float(config.personal_gap),float(config.village_gap)):
+			world.memories.notebook.forgotten_notice.erase(id)
+			settings.set_value(section(id),"next_after",world.forest.clock+float(config.personal_gap))
+			settings.set_value(section(),"next_after",world.forest.clock+float(config.village_gap))
+			settings.save(path)
+			return true
+	if local_box:
+		var books:RefCounted=world.memories.notebook
+		var card:Dictionary=books.scene_card(id,{"world_id":world.world_id,"before_day":world.days.day()-int(books.memory_box.config.get("recall_min_days",2)),"place":world.actors[id].region_id,"people":["human"],"exclude":mentioned},"group:all")
+		for remembered in card.experiences:
+			var entry:Dictionary=books.entries[remembered.id]
+			var raw:Dictionary=entry.params.get("legacy",{})
+			var line:String=text_for(id,raw) if raw.get("kind","") in config.kinds else ""
+			if line.is_empty() and raw.get("kind","") in ["gift","gift_flower"] and "human" in entry.participants:
+				line=LocalText.text("memory.recall."+world.intelligence.tag(id)+".facts."+str(mentioned.size()%4)).replace("{memory}",remembered.text)
+			if not line.is_empty() and world.director.say_local(id,line,"memory_reminder",float(config.personal_gap),float(config.village_gap)):
+				mentioned.append(entry.id)
+				settings.set_value(section(id),"mentioned",mentioned.slice(-4096))
+				settings.set_value(section(id),"next_after",world.forest.clock+float(config.personal_gap))
+				settings.set_value(section(),"next_after",world.forest.clock+float(config.village_gap))
+				settings.save(path)
+				return true
+		return false
 	if world.memories.notebook!=null:
 		for entry in world.memories.notebook.list_for(id):
 			if entry.id in mentioned or entry.layer not in ["about_you","facts"] or entry.params.get("human_quote",false) and entry.layer=="facts" or entry.event_id=="reunion":continue

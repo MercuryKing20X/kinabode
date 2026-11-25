@@ -1,0 +1,15 @@
+{
+  "card_chars": 2400,
+  "card_entries": 8,
+  "recall_min_days": 2,
+  "fish_weight_cap": 0.35,
+  "interest_per_day": 0.16,
+  "interest_missing_days": 4,
+  "max_box_bytes": 67108864,
+  "importance": {
+    "gift": 6, "gift_flower": 6, "shared_barbecue": 5,
+    "fishing_catch": 3, "first_fish": 8, "house_completed": 7,
+    "placed_item_removed": 5, "player_photo": 8, "favorite_taste": 7,
+    "emotion_reconciled": 7, "first_shared_meal": 8
+  }
+}

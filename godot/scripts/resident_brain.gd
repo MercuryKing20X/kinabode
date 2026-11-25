@@ -612,7 +612,13 @@ func _advance_body(delta:float)->void:
 	if staying_near:options=["wander","play","explore_moon"]
 	if world.hunger.rank(id)<2:
 		options.append("fish")
-	var choice:String=options[rng.randi_range(0,options.size()-1)]
+	var fishing_bias:float=world.memories.notebook.fishing_bias(id) if "fish" in options and world.memories.notebook!=null else 0.0
+	var choice:String
+	if fishing_bias>0:
+		var sample:float=rng.randf()*(float(options.size())+fishing_bias)
+		choice=options[mini(int(sample),options.size()-1)]
+	else:
+		choice=options[rng.randi_range(0,options.size()-1)]
 	var steps:Array=[]
 	if not world.fishing.held(id).is_empty():return
 	match choice:

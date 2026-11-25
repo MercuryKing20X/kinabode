@@ -203,9 +203,11 @@ func capture(id:String,play_photo:bool=false)->void:
 		entry.photo_id=relative
 		if books.atomic(books.directory.path_join(id+".entry.json"),entry):
 			books.entries[id]=entry
+			books.mirror_photo(entry)
 			for other in books.entries.values():
 				if other.world_id==entry.world_id and other.event_id==entry.event_id:
 					other.photo_id=relative;books.atomic(books.directory.path_join(other.id+".entry.json"),other);books.entries[other.id]=other
+					books.mirror_photo(other)
 	viewport.queue_free();photo_busy=false
 
 func event(id:String,value:Dictionary)->void:
@@ -307,10 +309,24 @@ func write_evening_pages()->void:
 	var names:Dictionary={"sunny":["晴","clear"],"cloudy":["多云","cloudy"],"rain":["小雨","light rain"],"fog":["雾","foggy"]}
 	for id in world.director.routines:
 		var missed:Array=missed_wishes_provider.call(id) if missed_wishes_provider.is_valid() else []
+		var interest:Dictionary=books.reflect_interest(id,world.world_id,day).get("fishing",{})
+		var interest_line:Array=[]
+		if float(interest.get("strength",0))>=0.32:
+			interest_line=["有点想再去钓鱼了。","I miss going fishing."] if interest.state=="missing" else ["好像越来越喜欢钓鱼了。","I think I like fishing more and more."]
 		var diary_id:String=(str(id)+"|"+world.world_id+"|diary-evening:"+str(day)+"|daily").sha256_text()
 		if books.deleted.has(diary_id):continue
 		var actual:Array=books.list_for(id,"facts").filter(func(e):return e.world_id==world.world_id and int(e.day)==day and (e.source=="game" or e.params.get("human_quote",false)))
 		if actual.is_empty():
 			var words:Array=names.get(weather.id,[str(weather.name),str(weather.id)])
 			books.add(id,world.world_id,"evening-observation:"+str(day),"facts","memory.localized_fact",{"localized":{"zh":"第 %s 天，已经是夜晚，天气是%s。"%[day,words[0]],"en":"Day %s: it is night, and the weather is %s."%[day,words[1]]},"legacy":{"kind":"evening_observation","day":day,"phase":"night","weather_id":weather.id},"channel":"direct:"+str(id)},day,"game",[id],world.forest.clock)
-		books.write_local_diary(id,world.world_id,day,world.forest.clock,missed)
+		books.write_local_diary(id,world.world_id,day,world.forest.clock,missed,interest_line)
+		var authored:String=world.intelligence.tag(id)
+		var today:Array=actual.filter(func(e):return e.source=="game" and not e.params.get("human_quote",false) and e.params.get("legacy",{}).get("kind","") in ["fishing_catch","gift","gift_flower","meal","shared_barbecue"])
+		var description:String=Text.resident(world,id)+" · "+authored
+		var evidence:Array=[]
+		if not today.is_empty():
+			var last:Dictionary=today[-1]
+			description+="\n"+Text.text("memory.box_today_prefix").replace("{event}",books.render(last).left(180))
+			if "human" in last.participants:description+="\n"+Text.text("memory.box_today_together")
+			evidence.append(last.id)
+		books.reflect_self(id,description,evidence,true)

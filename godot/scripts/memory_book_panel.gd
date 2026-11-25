@@ -51,6 +51,8 @@ func setup(store:RefCounted,source:RefCounted=null)->void:
 	quotes=CheckBox.new();quotes.text=T("memory.exclude");column.add_child(quotes)
 	var footer:=HBoxContainer.new();column.add_child(footer)
 	button(footer,T("memory.export_html"),func():choose(false,"html"));button(footer,T("memory.export_data"),func():choose(false,"json"));button(footer,T("memory.import"),func():choose(true,"json"))
+	button(paging,T("memory.box_export"),func():choose(false,"zip"))
+	button(paging,T("memory.box_import"),func():choose(true,"zip"))
 	note=Label.new();column.add_child(note);hide()
 func button(parent:Node,text:String,callback:Callable)->Button:
 	var b:=Button.new();b.focus_mode=Control.FOCUS_NONE;b.text=text;b.pressed.connect(callback);parent.add_child(b);return b
@@ -84,6 +86,12 @@ func refresh()->void:
 	var layer:String=["facts","about_you","letters","","about_you","daily"][tabs.selected]
 	var entries:Array=books.list_for(residents[partner.selected],layer)
 	if tabs.selected==5:entries=entries.filter(func(e):return not e.params.get("archive_summary",false))
+	if tabs.selected in [0,5]:
+		var like:Dictionary=books.interests.get(residents[partner.selected],{}).get("fishing",{})
+		if not like.is_empty():
+			var hobby:=Label.new()
+			hobby.text=T("memory.box_fishing_missing" if like.state=="missing" else "memory.box_fishing_interest")
+			rows.add_child(hobby)
 	if tabs.selected==4:
 		var portraits:Array=entries.filter(func(e):return e.params.get("kind","")=="portrait")
 		if not portraits.is_empty():entries=portraits.slice(-1)
@@ -95,7 +103,7 @@ func refresh()->void:
 		var row:=HBoxContainer.new();rows.add_child(row)
 		var date:String=("第 "+str(int(entry.day))+" 天" if TranslationServer.get_locale().begins_with("zh") else "Day "+str(int(entry.day))) if entry.layer=="daily" else Time.get_date_string_from_unix_time(int(entry.at))
 		var label:=Label.new();label.text=("" if entry.params.get("writing_template","")=="diary" else date+" · ")+(books.quote_label(entry) if entry.params.get("ai_quote",false) else books.render(entry));label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(label)
-		button(row,T("memory.delete"),func():books.remove(entry.id);refresh())
+		button(row,T("memory.box_forget"),func():books.remove(entry.id);refresh())
 		var photo:String=books.photo_path(str(entry.photo_id if not entry.photo_id.is_empty() else entry.params.get("attachment","")))
 		if not photo.is_empty() and FileAccess.file_exists(photo):
 			var image:=preload("res://scripts/bundled_image.gd").read(photo)
@@ -112,11 +120,14 @@ func refresh()->void:
 			button(row,T("memory.agree"),func():books.decide_goal(entry.id,true);refresh())
 			button(row,T("memory.decline"),func():books.decide_goal(entry.id,false);refresh())
 func choose(importing:bool,extension:String)->void:
+	var selected:String=residents[partner.selected] if partner.selected>=0 and partner.selected<residents.size() else ""
 	var dialog:=FileDialog.new();dialog.access=FileDialog.ACCESS_FILESYSTEM;dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE if importing else FileDialog.FILE_MODE_SAVE_FILE;dialog.filters=PackedStringArray(["*."+extension]);add_child(dialog)
 	dialog.file_selected.connect(func(path:String):
 		if importing:
-			var result:Dictionary=books.import_data(path);refresh();note.text=T("memory.imported") if result.ok else T("memory.invalid_data")
+			var result:Dictionary=books.import_box(path,selected,world.world_id if world!=null else "") if extension=="zip" else books.import_data(path)
+			refresh();note.text=T("memory.imported") if result.ok else T("memory.invalid_data")
 		elif extension=="html":note.text=T("memory.done") if books.export_html(path,not quotes.button_pressed) else T("memory.failed")
+		elif extension=="zip":note.text=T("memory.done") if books.memory_box.export_zip(selected,path) else T("memory.failed")
 		else:note.text=T("memory.done") if books.export_data(path) else T("memory.failed")
 		dialog.queue_free())
 	dialog.popup_centered_ratio(.8)

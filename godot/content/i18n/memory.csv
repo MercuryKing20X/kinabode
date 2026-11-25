@@ -18,6 +18,18 @@ memory.export_data,导出数据,Export data
 memory.import,导入数据,Import data
 memory.empty,还没有记忆,No memories yet
 memory.delete,删除,Delete
+memory.box_forget,让她忘掉,Let her forget
+memory.box_fishing_interest,慢慢喜欢上钓鱼,Growing fond of fishing
+memory.box_fishing_missing,有点想念钓鱼,Missing fishing
+memory.box_export,导出记忆盒,Export memory box
+memory.box_import,导入记忆盒,Import memory box
+memory.box_forgot_something,好像有件事我忘了。,I think I forgot something.
+memory.box_visit_less,少来找我,please visit me less
+memory.box_visit_less_alt,别总来找我,don't visit me so often
+memory.box_visit_more,多陪陪我,spend more time with me
+memory.box_visit_more_alt,多来找我,please visit me more
+memory.box_today_prefix,今天：{event},Today: {event}
+memory.box_today_together,今天有一段时间我们是一起过的。,We spent some of the day together.
 memory.done,已导出,Exported
 memory.failed,未能导出,Export failed
 memory.recall.0,我记得你说过：{memory},I remember you said: {memory}

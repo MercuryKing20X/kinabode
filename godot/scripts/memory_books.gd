@@ -10,7 +10,15 @@ var error:=""
 var dirty_daily:Dictionary={}
 var latest_ai:Dictionary={}
 var quote_limit:=64
+var memory_box=preload("res://scripts/memory_box.gd").new()
+var box_write_failed:=false
+var interests:Dictionary={}
+var interest_sources:Dictionary={}
+var self_pages:Dictionary={}
+var visit_preferences:Dictionary={}
+var forgotten_notice:Dictionary={}
 func setup(base:String)->bool:
+	memory_box.setup(base)
 	var config:Variant=decode(FileAccess.get_file_as_string("res://content/memory-books.json"))
 	if config is Dictionary:
 		card_limit=clampi(int(config.get("card_chars",2200)),256,4000)
@@ -25,7 +33,28 @@ func setup(base:String)->bool:
 		if not name.ends_with(".entry.json"):continue
 		var value:Variant=read_json(directory.path_join(name))
 		if not valid(value) and FileAccess.file_exists(directory.path_join(name)+".bak"):value=decode(FileAccess.get_file_as_string(directory.path_join(name)+".bak"))
-		if valid(value) and not deleted.has(value.id):entries[value.id]=value
+		if valid(value):
+			if deleted.has(value.id):
+				memory_box.erase(value)
+			else:
+				entries[value.id]=value
+				if not memory_box.append(value):box_write_failed=true
+				if not str(value.photo_id).is_empty():mirror_photo(value)
+	for entry in entries.values():
+		if entry.params.has("visit_preference"):update_visit_preference(entry.resident_id)
+	for id in memory_box.rows:
+		var folder:String=memory_box.box(id)
+		var self_path:String=folder.path_join("self.md")
+		var proof_path:String=folder.path_join("self-proof.json")
+		if not memory_box.safe_path(proof_path) or not memory_box.safe_path(self_path):continue
+		var proof:Variant=read_json(proof_path)
+		if proof is Dictionary and proof.get("source_ids") is Array:
+			if proof.source_ids.all(func(source_id):return entries.has(source_id) and entries[source_id].resident_id==id):
+				if memory_box.file_size(self_path)<=memory_box.SELF_CHARS*4+1:
+					var text:=FileAccess.get_file_as_string(self_path).left(memory_box.SELF_CHARS) if FileAccess.file_exists(self_path) else ""
+					self_pages[id]={"text":text.strip_edges(),"source_ids":proof.source_ids,"public":proof.get("public",false)==true}
+			elif FileAccess.file_exists(self_path):
+				memory_box.atomic_text(self_path,"")
 	return true
 func decode(text:String)->Variant:
 	var parser:=JSON.new()
@@ -57,7 +86,9 @@ func add(resident:String,world_id:String,event_id:String,layer:String,text:Strin
 	if entries.has(id) or deleted.has(id):return false
 	var entry:Dictionary={"id":id,"resident_id":resident,"world_id":world_id,"event_id":event_id,"layer":layer,"text":text,"params":params.duplicate(true),"day":day,"at":Time.get_unix_time_from_system() if at<=0 else at,"source":source,"participants":participants.duplicate(),"photo_id":""}
 	if directory.is_empty() or not valid(entry) or not atomic(directory.path_join(id+".entry.json"),entry):return false
-	entries[id]=entry;return true
+	entries[id]=entry
+	if not memory_box.append(entry):box_write_failed=true
+	return true
 func remove(id:String)->bool:
 	if not entries.has(id):
 		var changed:=false
@@ -77,6 +108,19 @@ func remove(id:String)->bool:
 		dirty_daily[erased.resident_id+":"+erased.world_id+":"+str(erased.day)]={"resident_id":erased.resident_id,"world_id":erased.world_id,"day":erased.day}
 		atomic(directory.path_join("dirty-daily.json"),dirty_daily)
 	deleted=next;entries.erase(id)
+	if erased.params.has("visit_preference"):update_visit_preference(erased.resident_id)
+	if erased.layer=="facts" and not erased.params.get("human_quote",false):
+		forgotten_notice[erased.resident_id]=true
+	if not memory_box.erase(erased):box_write_failed=true
+	if id in interest_sources.get(erased.resident_id,[]):
+		interests.erase(erased.resident_id)
+		interest_sources.erase(erased.resident_id)
+		var box_folder:String=memory_box.box(erased.resident_id)
+		if not box_folder.is_empty() and not memory_box.atomic_text(box_folder.path_join("likes.json"),"{}\n"):box_write_failed=true
+	if id in self_pages.get(erased.resident_id,{}).get("source_ids",[]):
+		self_pages.erase(erased.resident_id)
+		var folder:String=memory_box.box(erased.resident_id)
+		if not folder.is_empty() and not memory_box.atomic_text(folder.path_join("self.md"),""):box_write_failed=true
 	entry_deleted.emit(erased)
 	# Derived summaries are invalidated, never used after a source is removed.
 	for key in entries.keys():
@@ -88,11 +132,57 @@ func list_for(resident:String,layer:String="")->Array:
 	var result:Array=entries.values().filter(func(e):return e.resident_id==resident and (layer.is_empty() or e.layer==layer))
 	result.sort_custom(func(a,b):return a.at<b.at if a.at!=b.at else a.id<b.id)
 	return result.duplicate(true)
+
+func scene_card(resident:String,scene:Dictionary,channel:String="")->Dictionary:
+	var candidates:Array=list_for(resident)
+	if channel=="group:all":
+		candidates=candidates.filter(func(e):return e.params.get("channel","")=="group:all" or (e.layer=="facts" and not e.params.get("human_quote",false)))
+	var context:Dictionary=scene.duplicate()
+	var page:Dictionary=self_pages.get(resident,{})
+	if channel!="group:all" or page.get("public",false):context["self_text"]=page.get("text","")
+	return memory_box.card(candidates,render,context,Time.get_unix_time_from_system(),interests.get(resident,{}))
+
+func reflect_self(id:String,text:String,sources:Array,public:bool=false)->void:
+	var folder:String=memory_box.box(id)
+	if folder.is_empty() or not FileAccess.file_exists(folder.path_join("identity.json")):return
+	if not sources.all(func(source_id):return entries.has(source_id) and entries[source_id].resident_id==id):return
+	var clipped:String=text.left(memory_box.SELF_CHARS)
+	# Write proof before content so a crash cannot reattach old text to new proof.
+	if not memory_box.atomic_text(folder.path_join("self.md"),""):box_write_failed=true;return
+	if not memory_box.atomic_text(folder.path_join("self-proof.json"),JSON.stringify({"source_ids":sources,"public":public})+"\n"):box_write_failed=true;return
+	if not memory_box.atomic_text(folder.path_join("self.md"),clipped+"\n"):box_write_failed=true;return
+	self_pages[id]={"text":clipped,"source_ids":sources.duplicate(),"public":public}
+
+func reflect_interest(id:String,world_id:String,day:int)->Dictionary:
+	var days:Dictionary={}
+	var proof:Array=[]
+	for entry in list_for(id,"facts"):
+		if entry.world_id!=world_id or entry.day<=0 or entry.day>day or entry.source!="game":continue
+		if memory_box.kind(entry)!="fishing_catch":continue
+		if entry.params.get("legacy",{}).get("facts",{}).get("catcher_id","")!=id:continue
+		if entry.params.get("memory_box_mood","")!="joy":continue
+		days[int(entry.day)]=true
+		proof.append(entry.id)
+	var result:Dictionary={}
+	if not days.is_empty():
+		var newest:int=days.keys().max()
+		result.fishing={"strength":minf(1.0,days.size()*float(memory_box.config.interest_per_day)),
+			"state":"missing" if day-newest>=int(memory_box.config.interest_missing_days) else "growing"}
+	interests[id]=result
+	interest_sources[id]=proof
+	var folder:String=memory_box.box(id)
+	if not folder.is_empty() and FileAccess.file_exists(folder.path_join("identity.json")) and not memory_box.atomic_text(folder.path_join("likes.json"),JSON.stringify(result)+"\n"):box_write_failed=true
+	return result
+
+func fishing_bias(id:String)->float:
+	var value:Dictionary=interests.get(id,{}).get("fishing",{})
+	return clampf(float(value.get("strength",0)),0.0,1.0)*float(memory_box.config.get("fish_weight_cap",0))
 func render(entry:Dictionary)->String:
 	if entry.params.get("writing_template","") in ["diary","letter"]:
 		var english:bool=Text.revision().begins_with("en")
 		var snippets:Array=[]
 		for id in entry.params.get("source_ids",[]):
+			if id in entry.params.get("interest_sources",[]):continue
 			if entries.has(id):snippets.append(render(entries[id]).left(180))
 		var events:String=" / ".join(snippets)
 		if entry.params.writing_template=="letter":return ("Dear you, I wanted to keep this little moment with you: " if english else "给你：想把今天这件小事留给你：")+events+(". From, "+display_name(entry.resident_id) if english else "。——"+display_name(entry.resident_id))
@@ -183,16 +273,31 @@ func ingest(world:RefCounted,raw:Dictionary,legacy:bool=true)->int:
 	if not legacy:params["localized"]={"zh":world.memories._describe(raw,"zh").summary,"en":world.memories._describe(raw,"en").summary}
 	for actor in raw.participants:
 		if actor=="human":continue
-		if add(actor,raw.world_id,raw.id,"facts",str(described.summary) if legacy else "memory.localized_fact",params,0 if legacy else world.days.day(),"game",raw.participants,raw.occurred_at):count+=1
+		var personal:Dictionary=params.duplicate(true)
+		if not legacy and world.get("hearts")!=null:
+			personal["memory_box_mood"]=world.hearts.dominant(actor)
+			personal["memory_box_real_time"]=Time.get_unix_time_from_system()
+		if add(actor,raw.world_id,raw.id,"facts",str(described.summary) if legacy else "memory.localized_fact",personal,0 if legacy else world.days.day(),"game",raw.participants,raw.occurred_at):count+=1
 	return count
 func remember_chat(resident:String,world_id:String,event_id:String,text:String,day:int,channel:String="")->void:
 	add(resident,world_id,event_id,"facts",text,{"human_quote":true,"channel":channel},day,"local",["human",resident])
+	var normalized:=text.strip_edges().to_lower().rstrip("。！.!？?")
+	var preference:int=-1 if normalized in [Text.source("memory.box_visit_less"),Text.source("memory.box_visit_less_alt"),"please visit me less","don't visit me so often"] else (1 if normalized in [Text.source("memory.box_visit_more"),Text.source("memory.box_visit_more_alt"),"please visit me more","spend more time with me"] else 0)
+	if preference!=0 and channel=="direct:"+resident:
+		if add(resident,world_id,event_id,"about_you",text,{"human_quote":true,"channel":channel,"visit_preference":preference,"source_ids":[(resident+"|"+world_id+"|"+event_id+"|facts").sha256_text()]},day,"local",["human",resident]):
+			update_visit_preference(resident)
 	if text.begins_with(Text.source("memory.like_prefix")) or text.to_lower().begins_with("i like "):
 		add(resident,world_id,event_id,"about_you",text,{"human_quote":true,"channel":channel,"source_ids":[(resident+"|"+world_id+"|"+event_id+"|facts").sha256_text()]},day,"local",["human",resident])
 	var quotes:Array=list_for(resident).filter(func(e):return e.params.get("human_quote",false))
 	while quotes.size()>2000:
 		var old:Dictionary=quotes.pop_front()
 		if not archive_quote(old):break
+
+func update_visit_preference(id:String)->void:
+	var notes:Array=list_for(id,"about_you").filter(func(entry):
+		var setting:Variant=entry.params.get("visit_preference")
+		return (setting is int or setting is float) and absf(float(setting))==1.0 and entry.params.get("channel")=="direct:"+id)
+	visit_preferences[id]=int(notes[-1].params.visit_preference) if not notes.is_empty() else 0
 func archive_quote(old:Dictionary)->bool:
 	var candidates:Array=list_for(old.resident_id,"daily").filter(func(e):return e.world_id==old.world_id and e.day==old.day and e.params.get("channel","")==old.params.get("channel","") and e.params.get("archive_summary",false) and e.params.quotes.size()<32)
 	var summary:Dictionary
@@ -284,17 +389,57 @@ func import_data(path:String)->Dictionary:
 	deleted=tombstones
 	for id in data.deleted:
 		if entries.has(id):
-			var removed:Dictionary=entries[id].duplicate(true);entries.erase(id);entry_deleted.emit(removed)
+			var removed:Dictionary=entries[id].duplicate(true);entries.erase(id)
+			if not memory_box.erase(removed):box_write_failed=true
+			entry_deleted.emit(removed)
 	var count:=0
 	for e in data.entries:
 		if entries.has(e.id) or deleted.has(e.id) or data.deleted.has(e.id):continue
 		if not atomic(directory.path_join(e.id+".entry.json"),e):return {"ok":false,"error":"write","count":count}
 		entries[e.id]=e;count+=1
+		if not memory_box.append(e):box_write_failed=true
 	if is_instance_valid(archive) and not archive.import_bundle(life_data):return {"ok":false,"error":"life_write","count":count}
 	return {"ok":true,"count":count}
 
 func display_name(resident:String)->String:
 	return Text.text({"codex":"resident.snow","companion-2":"resident.skye","npc.mira":"resident.clem","npc.nora":"resident.raven"}.get(resident,"resident.unknown"))
+
+func import_box(path:String,resident:String,world_id:String)->Dictionary:
+	var files:Dictionary=memory_box.read_zip(path)
+	var identity:Variant=decode(files.get("identity.json",""))
+	if not identity is Dictionary or identity.get("version")!=1 or identity.get("resident_id")!=resident or memory_box.box(resident).is_empty():
+		return {"ok":false,"count":0}
+	var incoming:Dictionary={}
+	for name in files:
+		if not name.begins_with("experiences/"):continue
+		for line in files[name].split("\n",false):
+			if line.to_utf8_buffer().size()>memory_box.ROW_BYTES:return {"ok":false,"count":0}
+			var row:Variant=decode(line)
+			if not row is Dictionary or row.get("version")!=1 or not valid(row.get("entry")):return {"ok":false,"count":0}
+			var e:Dictionary=row.entry
+			if e.resident_id!=resident or row.get("resident_id")!=resident or row.get("id")!=e.id or incoming.has(e.id):
+				return {"ok":false,"count":0}
+			if e.id!=(resident+"|"+e.world_id+"|"+e.event_id+"|"+e.layer).sha256_text() or row.get("source_world_id")!=e.world_id:
+				return {"ok":false,"count":0}
+			# Only import passive text and whitelisted metadata from unsigned boxes.
+			# Legacy signed imports remain available for active notebook metadata.
+			var params:Dictionary={}
+			var rendered:String=e.text
+			if rendered=="memory.localized_fact":
+				var localized:Variant=e.params.get("localized")
+				if not localized is Dictionary or not localized.get("en") is String or not localized.get("zh") is String:return {"ok":false,"count":0}
+				params.localized={"en":localized.en.left(12000),"zh":localized.zh.left(12000)}
+			if e.world_id!=world_id:params["imported_world"]=e.world_id
+			incoming[e.id]={"resident_id":resident,"world_id":e.world_id,"event_id":e.event_id,"layer":e.layer,"text":rendered,
+				"params":params,"day":e.day,"participants":e.participants,"at":e.at}
+	var count:=0
+	for key in incoming:
+		if entries.has(key) or deleted.has(key):continue
+		var e:Dictionary=incoming[key]
+		if not add(resident,e.world_id,e.event_id,e.layer,e.text,e.params,int(e.day),"imported",e.participants,float(e.at)):
+			return {"ok":false,"count":count}
+		count+=1
+	return {"ok":true,"count":count}
 
 func letter_has_system_words(text:String)->bool:
 	var normalized:=text.to_lower().replace(" ", "").replace("\t", "")
@@ -381,6 +526,10 @@ func resolve(resident:String,text:String)->String:
 func photo_path(relative:String)->String:
 	var regex:=RegEx.new();regex.compile("^photos/[0-9]+/[a-f0-9]{64}\\.png$")
 	return directory.path_join(relative) if regex.search(relative)!=null else ""
+
+func mirror_photo(entry:Dictionary)->void:
+	var path:String=photo_path(entry.photo_id)
+	if not path.is_empty() and FileAccess.file_exists(path) and not memory_box.add_photo(entry,path):box_write_failed=true
 func player_photo(world_id:String,shot:String,image:Image,day:int,at:float,metadata:Dictionary)->String:
 	var photo_id:String=(world_id+"|photo|"+shot).sha256_text()
 	var relative:String="photos/"+str(maxi(0,int((day-1)/30)))+"/"+photo_id+".png"
@@ -408,7 +557,7 @@ func player_photo(world_id:String,shot:String,image:Image,day:int,at:float,metad
 		var key:String=(resident+"|"+world_id+"|"+event_id+"|facts").sha256_text()
 		var entry:Dictionary=entries[key].duplicate(true);entry.photo_id=relative
 		if atomic(directory.path_join(key+".entry.json"),entry):
-			entries[key]=entry;successes+=1
+			entries[key]=entry;mirror_photo(entry);successes+=1
 	return export if successes>0 else ""
 
 func photo_html(relative:String)->String:
@@ -428,6 +577,7 @@ func retire_summary(id:String)->bool:
 	if not entries.has(id) or entries[id].layer!="daily" or entries[id].source!="local":return false
 	var tombstones:Dictionary=deleted.duplicate();tombstones[id]=true
 	if not atomic(directory.path_join("deleted.json"),tombstones):return false
+	if not memory_box.erase(entries[id]):box_write_failed=true
 	deleted=tombstones;entries.erase(id)
 	return true
 
@@ -453,7 +603,7 @@ func quote_label(entry:Dictionary)->String:
 
 # Creation writing stays beside the memory books; never in a world snapshot.
 # A stable event ID also honours deletion across reloads without recreating a page.
-func write_local_diary(resident:String,world_id:String,day:int,at:float=0.0,missed_wishes:Array=[])->bool:
+func write_local_diary(resident:String,world_id:String,day:int,at:float=0.0,missed_wishes:Array=[],interest_line:Array=[])->bool:
 	if resident.is_empty() or resident=="human" or world_id.is_empty() or day<1:return false
 	for page in list_for(resident,"daily"):
 		if page.world_id!=world_id or int(page.day)!=day or page.params.get("archive_summary",false):continue
@@ -462,7 +612,13 @@ func write_local_diary(resident:String,world_id:String,day:int,at:float=0.0,miss
 			if atomic(directory.path_join(page.id+".entry.json"),page):entries[page.id]=page
 		return false
 	var actual:Array=list_for(resident,"facts").filter(func(e):return e.world_id==world_id and int(e.day)==day and (e.source=="game" or e.params.get("human_quote",false))).slice(-5)
-	return add(resident,world_id,"diary-evening:"+str(day),"daily","",{"writing_template":"diary","source_ids":actual.map(func(e):return e.id),"human_quote":actual.any(func(e):return e.params.get("human_quote",false)),"channel":"direct:"+resident,"missed_wishes":missed_wishes.duplicate(true)},day,"local",[resident],at)
+	var params:Dictionary={"writing_template":"diary","source_ids":actual.map(func(e):return e.id),"human_quote":actual.any(func(e):return e.params.get("human_quote",false)),"channel":"direct:"+resident,"missed_wishes":missed_wishes.duplicate(true)}
+	if not interest_line.is_empty():
+		params.missed_wishes.append(interest_line.duplicate())
+		var dependencies:Array=interest_sources.get(resident,[]).filter(func(id):return id not in params.source_ids)
+		params.source_ids.append_array(dependencies)
+		params["interest_sources"]=dependencies
+	return add(resident,world_id,"diary-evening:"+str(day),"daily","",params,day,"local",[resident],at)
 
 func write_local_letter(resident:String,world_id:String,day:int,at:float=0.0)->bool:
 	if resident.is_empty() or resident=="human" or world_id.is_empty() or day<1:return false

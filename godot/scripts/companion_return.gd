@@ -23,6 +23,12 @@ func options(r:RefCounted)->Dictionary:
 	var result:Dictionary=defaults.duplicate()
 	var main_trait:String=str(r.world.intelligence.preset(r.ID).get("main_trait",""))
 	result.merge(r.world.intelligence.catalog.traits.get(main_trait,{}).get("return_visit",{}),true)
+	var books:RefCounted=r.world.memories.notebook
+	if books!=null:
+		var preference:int=int(books.visit_preferences.get(r.ID,0))
+		var scale:float=2.0 if preference<0 else (0.65 if preference>0 else 1.0)
+		result.interval_seconds*=scale
+		result.far_seconds*=scale
 	return result
 
 func observe(r:RefCounted,distance:float,idle_contact:bool=true)->void:
