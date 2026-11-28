@@ -216,7 +216,7 @@ run([ENGINE,'--headless','--editor','--path','godot','--import','--quit'])
 run([sys.executable,"scripts/test_life_protocol.py"])
 run([sys.executable,"scripts/test_intent_companion.py"])
 run([sys.executable,"scripts/test_persona_cards.py"])
-for visible_script in ["test_ai_quote_ui.gd", "test_simple_connection_input.gd", "test_title_fit_input.gd", "test_about_document.gd"]:
+for visible_script in ["test_ai_quote_ui.gd", "test_simple_connection_input.gd", "test_title_fit_input.gd", "test_about_document.gd", "test_my_ai_tabs_input.gd"]:
     with temporary_directory(prefix="youqi-simple-") as directory:
         run([ENGINE,"--path","godot","--script","tests/"+visible_script],dict(os.environ,HABITAT_DATA_DIR=directory))
 for storage_script in sorted((ROOT / "godot/tests").glob("test_chess*.gd")) + sorted((ROOT / "godot/tests").glob("test_*storage*.gd")) + sorted((ROOT / "godot/tests").glob("test_jieqi*.gd")) + sorted((ROOT / "godot/tests").glob("test_visible_locale*.gd")):

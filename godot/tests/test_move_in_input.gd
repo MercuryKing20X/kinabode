@@ -63,10 +63,10 @@ func run()->void:
 			check(not hud.residents_panel.visible and not panel.get_global_rect().intersects(entry.get_global_rect()) and not panel.get_global_rect().intersects(place.get_global_rect()),"opened panel clear "+lang+" "+str(size))
 			if not out.is_empty():
 				root.get_texture().get_image().save_png(out.path_join("%s-%dx%d-panel.png"%[lang,size.x,size.y]))
-			await UI.click(self,entry)
+			check(await UI.click(self,panel.find_child("MyAIClose",true,false)) and not panel.visible,"header close works "+lang+" "+str(size))
 		if lang=="en":
 			await UI.click(self,entry)
-			check(await UI.click(self,panel.source_buttons.claude) and panel.selection=="claude","choose Claude MCP card via UI")
+			check(await UI.click(self,panel.client_buttons.claude) and panel.selection=="claude","choose Claude inside the MCP tab")
 			check(await UI.click(self,panel.move_in) and game.world_door.server.is_listening(),"enable door via UI")
 			check(panel.runtime_summary.text.contains("Waiting for agent"),"no claim is presented as waiting")
 			check(not panel.setup_text().contains(game.world_door.token) and not panel.codex_command().contains("KINABODE_TOKEN"),"AI copy contains no key; Codex requires no environment token")

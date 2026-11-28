@@ -388,9 +388,9 @@ func _ready() -> void:
 		if atlas.navigation_mode:journey.go(region,point)
 		elif region=="home":
 			_toggle_atlas(false);view.show_region("home");view.follow_player=false;view.center=point)
-	var resident_choice:Dictionary=preload("res://scripts/island_ai.gd").choice(data_dir)
+	var resident_choice:Dictionary=preload("res://scripts/my_ai_mcp_panel.gd").saved_direct(data_dir)
 	for id in world.actors:
-		if world.director.model_controlled(id) and id in resident_choice.residents and preload("res://scripts/island_ai.gd").PROVIDERS.has(resident_choice.provider):
+		if world.director.model_controlled(id) and id in resident_choice.get("residents",[]):
 			world.director.set_controller(id,"local")
 		if world.director.model_controlled(id):_ensure_link(id)
 	# Compatibility alias for existing controller tests; it never starts inference.
@@ -2631,6 +2631,8 @@ func _build_resident_connections(root: Control) -> void:
 		elif target!=actor:world_door.publish(target,"resident_message",{"from":actor,"text":line}))
 	island_ai=preload("res://scripts/island_ai.gd").new()
 	add_child(island_ai);island_ai.setup(self,false)
+	var chosen_direct:Dictionary=preload("res://scripts/my_ai_mcp_panel.gd").saved_direct(data_dir)
+	if not chosen_direct.is_empty():island_ai.apply(chosen_direct.provider,chosen_direct.residents)
 	world_door_dialog=preload("res://scripts/world_door_panel.gd").install(root,self)
 	world_placement=preload("res://scripts/world_placement_panel.gd").new()
 	root.add_child(world_placement);world_placement.setup(self);view.world_placement=world_placement
@@ -2714,6 +2716,16 @@ func _checkpoint_thumbnail()->String:
 	if image==null or image.is_empty():return ""
 	image.resize(144,90,Image.INTERPOLATE_LANCZOS)
 	return Marshalls.raw_to_base64(image.save_jpg_to_buffer(.75))
+
+func _my_ai_state()->String:
+	if not world_door.owners.is_empty():return "connected"
+	if not island_ai.rows.is_empty():return island_ai.indicator_state()
+	return world_door.connection_state()
+
+func _my_ai_state_label(state:String)->String:
+	if world_door.owners.is_empty() and not island_ai.rows.is_empty():
+		return preload("res://scripts/island_ai.gd").connection_label(state)
+	return preload("res://scripts/my_ai_mcp_panel.gd").door_label(state)
 
 func _toggle_resident_connections() -> void:
 	if world_door_dialog.visible:world_door_dialog.hide();return

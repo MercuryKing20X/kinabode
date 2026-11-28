@@ -711,8 +711,8 @@ func layout_primary_actions()->void:
 func refresh()->void:
 	if is_instance_valid(my_ai_button) and is_instance_valid(game.island_ai):
 		var words:=preload("res://scripts/my_ai_mcp_panel.gd")
-		var connection_state:String=game.world_door.connection_state()
-		var status_tip:String=words.door_label(connection_state)
+		var connection_state:String=game._my_ai_state()
+		var status_tip:String=game._my_ai_state_label(connection_state)
 		var status_line:String="●  "+words.title_text()+" · "+status_tip
 		if my_ai_caption.text!=status_line:
 			my_ai_caption.text=status_line
