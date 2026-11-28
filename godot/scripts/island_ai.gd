@@ -51,12 +51,12 @@ static func save_choice(path:String,source:String,ids:Array)->bool:
 	var file:=path.path_join(CFG)
 	return cfg.save(file+".tmp")==OK and DirAccess.rename_absolute(file+".tmp",file)==OK
 
-func setup(host:Node)->void:
+func setup(host:Node,restore_background:bool=true)->void:
 	game=host
 	directory=host.data_dir
 	generation=game.world.session_generation
 	var saved:=choice(directory)
-	apply(saved.provider,saved.residents)
+	if restore_background:apply(saved.provider,saved.residents)
 
 func apply(source:String,ids:Array)->void:
 	if source==provider and ids==residents and not rows.is_empty():

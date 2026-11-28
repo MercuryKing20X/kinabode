@@ -112,6 +112,35 @@ func run()->void:
 	check(nearby.get("resident")=="codex" and nearby.get("position") is Array and JSON.stringify(nearby).to_utf8_buffer().size()<4096,"compact local observation works through MCP")
 	if not white.has("lease") or not black.has("lease"):quit(1);return
 	check((await command("claim",{"resident":"codex","client":"second"})).get("error")=="resident_unavailable","exclusive ownership")
+	game._select_chat("codex")
+	game._send("A private shore question.")
+	var channel:Array=game.dialogue.histories.get("direct:codex",[])
+	var message:Dictionary=channel.back() if not channel.is_empty() else {}
+	var mid:String=message.get("message_id","missing")
+	check(message.get("mcp_delivery")=="queued","player sees waiting for agent before event retrieval")
+	var other:Dictionary=await command("look",{"lease":black.lease,"view":"self"},true)
+	check(not JSON.stringify(other).contains("A private shore question."),"other resident cannot observe private text")
+	check(not (await command("reply",{"lease":black.lease,"message_id":mid,"text":"Wrong resident"},true)).get("ok",false),"wrong lease cannot reply")
+	check(not (await command("reply",{"lease":white.lease,"message_id":mid,"text":"Too early"},true)).get("ok",false),"reply requires event retrieval first")
+	var private_events:Dictionary=await command("events",{"lease":white.lease,"after":0},true)
+	check(private_events.get("events",[]).any(func(event):return event.type=="player_message" and event.data.get("message_id")==mid and event.data.text=="A private shore question."),"MCP retrieves the exact private message")
+	check(message.get("mcp_delivery")=="read","player sees waiting for reply after event retrieval")
+	game._select_chat("npc.nora")
+	var reply:Dictionary={"lease":white.lease,"message_id":mid,"text":"I can see the shore."}
+	check((await command("reply",reply,true)).get("ok",false),"MCP private reply accepted")
+	check(game.dialogue.histories.get("direct:codex",[]).any(func(entry):return entry.get("request_id")==mid and entry.text==reply.text) and not game.dialogue.histories.get("direct:npc.nora",[]).any(func(entry):return entry.text==reply.text),"reply is recorded only in the original private channel")
+	check(not (await command("reply",reply,true)).get("ok",false),"duplicate reply rejected")
+	await create_timer(1.05).timeout
+	game._select_chat("codex")
+	game._send("The moon looks bright.")
+	var canceled:Dictionary=game.dialogue.histories["direct:codex"].back()
+	check(canceled.get("text")=="The moon looks bright." and canceled.get("mcp_delivery")=="queued","second private message queued")
+	await command("events",{"lease":white.lease,"after":0},true)
+	check(canceled.get("mcp_delivery")=="read","second private message retrieved")
+	game._cancel_resident_turn("codex")
+	check(canceled.get("mcp_delivery")=="canceled","stop marks the message canceled")
+	check((await command("reply",{"lease":white.lease,"message_id":canceled.message_id,"text":"Too late"},true)).get("error")=="message_unavailable","stop rejects late replies")
+	await create_timer(1.05).timeout
 	check((await command("say",{"lease":white.lease,"target":"codex","text":"A private value: "+door.token},true)).get("error")=="invalid_argument","door key cannot enter public speech")
 	for client in [white,black]:
 		var mcp:bool=client==white

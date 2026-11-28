@@ -48,7 +48,7 @@ func run()->void:
 	check(await UI.click(self,title.menu.get_node("connections")),"1: title connection page mouse click")
 	await frames()
 	var my_ai:Node=title.connection_panel
-	check(my_ai.visible and my_ai.source_buttons.size()==4 and my_ai.picks.size()==4,"My AI shows current providers and the four island residents")
+	check(my_ai.visible and my_ai.source_buttons.keys()==["codex","claude","other"] and my_ai.picks.size()==4,"My AI shows MCP clients and the four island residents")
 	check(pool.links.values().all(func(link):return link.chats==0),"opening My AI does not start legacy inference")
 	my_ai.hide()
 	# Exercise retained compatibility transport behavior independently of the

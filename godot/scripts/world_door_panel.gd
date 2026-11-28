@@ -50,7 +50,7 @@ static func phrase(zh:String,en:String)->String:
 static func title_text()->String:return phrase("我的 AI","My AI")
 
 static func install(parent:Control,host:Node)->Control:
-	var panel:Control=load("res://scripts/world_door_panel.gd").new()
+	var panel:Control=load("res://scripts/my_ai_mcp_panel.gd").new()
 	parent.add_child(panel);panel.setup(host)
 	return panel
 

@@ -66,8 +66,9 @@ func run()->void:
 			await UI.click(self,entry)
 		if lang=="en":
 			await UI.click(self,entry)
-			check(await UI.click(self,panel.find_child("ProgramAccess",true,false)),"expand program access via UI")
-			check(await UI.click(self,panel.toggle) and game.world_door.server.is_listening(),"enable door via UI")
+			check(await UI.click(self,panel.source_buttons.claude) and panel.selection=="claude","choose Claude MCP card via UI")
+			check(await UI.click(self,panel.move_in) and game.world_door.server.is_listening(),"enable door via UI")
+			check(panel.runtime_summary.text.contains("Waiting for agent"),"no claim is presented as waiting")
 			check(not panel.setup_text().contains(game.world_door.token) and not panel.codex_command().contains("KINABODE_TOKEN"),"AI copy contains no key; Codex requires no environment token")
 			check(panel.claude_command().contains("--scope user"),"Claude user scope")
 			if OS.get_environment("MOVE_IN_SERVE")=="1":
@@ -79,9 +80,9 @@ func run()->void:
 	check(reopened.world_door.server.is_listening(),"door automatically opens after scene exit")
 	var original:String=reopened.world_door.token
 	await UI.click(self,reopened.island_hud.get_node("WorldDoor"))
-	check(await UI.click(self,reopened.world_door_dialog.find_child("ProgramAccess",true,false)),"expand program access after reopen")
+	check(reopened.world_door_dialog.selection=="claude","MCP client selection survives reopen")
 	check(await UI.click(self,reopened.world_door_dialog.toggle) and not reopened.world_door.server.is_listening() and reopened.world_door.token==original,"close retains key")
-	check(await UI.click(self,reopened.world_door_dialog.toggle) and reopened.world_door.token==original,"reopening retains key")
+	check(await UI.click(self,reopened.world_door_dialog.move_in) and reopened.world_door.token==original,"reopening retains key")
 	check(reopened.world_door.rotate() and reopened.world_door.token!=original,"explicit rotation replaces key")
 	reopened.queue_free();await process_frame
 	quit(1 if failures else 0)
@@ -91,8 +92,7 @@ func restart_movie()->void:
 	first.save_enabled=false
 	var entry:Button=first.island_hud.get_node("WorldDoor")
 	check(await UI.click(self,entry),"opened move-in panel")
-	check(await UI.click(self,first.world_door_dialog.find_child("ProgramAccess",true,false)),"expanded program access")
-	check(await UI.click(self,first.world_door_dialog.toggle),"opened listener")
+	check(await UI.click(self,first.world_door_dialog.move_in),"opened listener")
 	var original:String=first.world_door.token
 	var config:String=first.world_door_dialog.codex_command()
 	await create_timer(2).timeout

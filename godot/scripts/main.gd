@@ -905,6 +905,9 @@ func _render_chat(mark_read:bool=true) -> void:
 		var name: String = LocalText.resident(world,"human") if entry.sender_id == "human" else LocalText.resident(world,str(entry.sender_id)) if world.actors.has(entry.sender_id) else T("ui.main.notice")
 		if entry.sender_id == "human": name += " → " + (T("ui.main.everyone") if group_chat else str(LocalText.resident(world,chat_actor)))
 		var suffix: String = {"local":T("ui.main.daily"), "progress":T("ui.main.progress"), "notice":T("ui.main.notice_82")}.get(entry.kind, "")
+		if entry.has("mcp_delivery"):
+			var en:=TranslationServer.get_locale().begins_with("en")
+			suffix=" · "+str(({"queued":"Waiting for agent","read":"Waiting for reply","replied":"Replied","canceled":"Canceled"} if en else {"queued":"等待 Agent 读取","read":"等回复","replied":"已回复","canceled":"已取消"}).get(entry.mcp_delivery,""))
 		if entry.kind == "question":
 			var pending: Dictionary = group_questions if group_chat else questions
 			var question: Dictionary = pending.get(entry.sender_id, {})
@@ -1119,6 +1122,26 @@ func _send(text: String) -> void:
 	_send_direct(chat_actor,text)
 
 # A visitor receives player text through its lease, never through local orders.
+func _send_door_private(id:String,text:String,recorded_entry:Dictionary={}) -> bool:
+	if not is_instance_valid(world_door) or not world_door.owners.has(id):return false
+	var lease:Dictionary=world_door.leases[world_door.owners[id]]
+	if not lease.get("private",{}).is_empty() or (not world_door.token.is_empty() and text.contains(world_door.token)):
+		status.text="A private message is pending, or this text cannot be sent." if TranslationServer.get_locale().begins_with("en") else "还有一条私聊待回复，或这段文字不能发送。"
+		return true
+	var entry:Dictionary=recorded_entry if not recorded_entry.is_empty() else _record_chat(Channels.direct(id),"human",text)
+	world_door.queue_private(id,entry.message_id,text.left(4000))
+	_finish_chat_input()
+	return true
+
+func _door_private_status(id:String,request_id:String,stage:String,line:String)->void:
+	var channel:=Channels.direct(id)
+	for entry in dialogue.histories.get(channel,[]):
+		if entry.message_id==request_id:entry["mcp_delivery"]=stage;break
+	if stage=="replied":
+		_record_chat(channel,id,line,"message",request_id)
+		view.say(line,"model",id,"direct")
+	elif _chat_channel()==channel:_render_chat(false)
+
 func _send_island_ai_direct(id:String,text:String,recorded_entry:Dictionary={}) -> bool:
 	if not is_instance_valid(island_ai) or not island_ai.rows.has(id):return false
 	if not island_ai.can_queue_direct(id):
@@ -1136,6 +1159,7 @@ func _notify_world_door_chat(text:String)->bool:
 	var parsed:Dictionary=local_host_commands.parser.parse_command(world,text,fallback)
 	var recipients:Array=parsed.actor_ids if parsed.get("ok",false) else fallback
 	if not parsed.get("explicit_targets",false) and not group_chat and (world_door.owners.has(chat_actor) or world_door.background.has(chat_actor)):recipients=[chat_actor]
+	if not group_chat and recipients==[chat_actor] and _send_door_private(chat_actor,text):return true
 	if not group_chat and recipients==[chat_actor] and _send_island_ai_direct(chat_actor,text):return true
 	var delivered:Array=[]
 	for id in recipients:
@@ -1157,6 +1181,7 @@ var next_chat:Dictionary={}
 var next_chat_due:Dictionary={}
 var next_chat_sources:Dictionary={}
 func _send_direct(actor_id: String,text: String,recorded_entry:Dictionary={}) -> void:
+	if _send_door_private(actor_id,text,recorded_entry):return
 	if _send_island_ai_direct(actor_id,text,recorded_entry):return
 	if is_instance_valid(world_door) and world_door.publish(actor_id,"player_message",{"from":"human","text":text}):
 		if recorded_entry.is_empty():_record_chat(Channels.direct(actor_id),"human",text)
@@ -2173,6 +2198,7 @@ func _discuss_project(id: String) -> void:
 	_send(T("ui.main.house_plan_request") % id)
 
 func _cancel_resident_turn(id: String) -> void:
+	if is_instance_valid(world_door):world_door.cancel_private(id)
 	if is_instance_valid(island_ai):island_ai.stop_resident(id)
 	next_chat.erase(id);next_chat_due.erase(id);next_chat_sources.erase(id)
 	if intentions!=null:intentions.cancel(id)
@@ -2598,12 +2624,13 @@ func _build_resident_connections(root: Control) -> void:
 	world_door=preload("res://scripts/world_door.gd").new()
 	add_child(world_door);world_door.setup(world,data_dir)
 	world_door.claimed.connect(_follow_world_door_resident)
+	world_door.private_status.connect(_door_private_status)
 	world.flower_creation.creations.diary_writer=func(id:String,line:String,sequence:int):return memory_books.add(id,world.world_id,"world-diary:"+str(sequence),"daily",line,{},world.days.day(),"model" if world.director.model_controlled(id) or world.actors[id].has("world_door_client") else "local",[id],world.forest.clock)
 	world.director.world_speech.connect(func(actor:String,target:String,line:String):
 		if target=="human":_record_chat(Channels.direct(actor),actor,line,"model")
 		elif target!=actor:world_door.publish(target,"resident_message",{"from":actor,"text":line}))
 	island_ai=preload("res://scripts/island_ai.gd").new()
-	add_child(island_ai);island_ai.setup(self)
+	add_child(island_ai);island_ai.setup(self,false)
 	world_door_dialog=preload("res://scripts/world_door_panel.gd").install(root,self)
 	world_placement=preload("res://scripts/world_placement_panel.gd").new()
 	root.add_child(world_placement);world_placement.setup(self);view.world_placement=world_placement

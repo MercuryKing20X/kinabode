@@ -710,10 +710,10 @@ func layout_primary_actions()->void:
 	game.status.position=Vector2(16,get_viewport_rect().size.y*.42);game.status.size=Vector2(minf(260*f,get_viewport_rect().size.x*.42),44*f)
 func refresh()->void:
 	if is_instance_valid(my_ai_button) and is_instance_valid(game.island_ai):
-		var words:=preload("res://scripts/world_door_panel.gd")
-		var connection_state:String=game.island_ai.indicator_state()
-		var status_line:String="●  "+words.title_text()+" · "+words.state_label(connection_state)
-		var status_tip:String=game.island_ai.status_text(true)
+		var words:=preload("res://scripts/my_ai_mcp_panel.gd")
+		var connection_state:String=game.world_door.connection_state()
+		var status_tip:String=words.door_label(connection_state)
+		var status_line:String="●  "+words.title_text()+" · "+status_tip
 		if my_ai_caption.text!=status_line:
 			my_ai_caption.text=status_line
 			my_ai_button.accessibility_name=status_line

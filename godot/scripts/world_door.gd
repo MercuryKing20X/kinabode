@@ -14,6 +14,7 @@ const TOOLS := {
 	"act": ["Submit 1–6 flat step objects. For example: {\"action\":\"place_piece\",\"item\":\"sign\",\"position\":[X,Y]}, then {\"action\":\"name_place\",\"position\":[X,Y],\"label\":\"\u4f60\u597d\"}. Replace X,Y with nearby integer tile coordinates. Fence uses place_piece with item fence. Wait for action_finished before another plan.", {"lease":"string","steps":"array","reason":"string"}, ["lease","steps"]],
 	"ask_help": ["Ask an unclaimed local resident to perform one documented basic step.", {"lease":"string","resident":"string","steps":"array","reason":"string"}, ["lease","resident","steps"]],
 	"say": ["Speak to a nearby resident or yourself. Shared speech limits apply.", {"lease":"string","target":"string","text":"string"}, ["lease","target","text"]],
+	"reply": ["Reply once to a player_message from events using its message_id.", {"lease":"string","message_id":"string","text":"string"}, ["lease","message_id","text"]],
 	"events": ["Wait up to 20 seconds for events after the supplied sequence number.", {"lease":"string","after":"integer"}, ["lease"]]
 }
 var world: RefCounted
@@ -31,11 +32,13 @@ var enabled := false
 var knocks: Array[Dictionary] = []
 var helpers:Dictionary={}
 var greeted_clients:Dictionary={}
+var departed:Dictionary={}
 var greeting_path: String:
 	get: return directory.path_join("world-door-greetings.cfg")
 signal spoken(actor: String, target: String, line: String)
 signal changed
 signal claimed(actor: String)
+signal private_status(actor:String, message_id:String, stage:String, text:String)
 
 func setup(source: RefCounted, path: String) -> void:
 	# Reply to already queued local requests before the frame's simulation.
@@ -57,11 +60,15 @@ func setup(source: RefCounted, path: String) -> void:
 
 func set_enabled(value:bool)->bool:
 	if value and not open():return false
+	if value and not enabled:departed.clear()
 	if not value:close()
 	enabled=value
 	var preferences:=ConfigFile.new()
+	preferences.load(directory.path_join("world-door.cfg"))
 	preferences.set_value("door","enabled",enabled)
-	return preferences.save(directory.path_join("world-door.cfg"))==OK
+	var saved:bool=preferences.save(directory.path_join("world-door.cfg"))==OK
+	changed.emit()
+	return saved
 
 func knock(result:String,client:String="",actor:String="")->void:
 	knocks.push_front({"at":Time.get_time_string_from_system(),"result":result,"client":client,"actor":actor})
@@ -147,6 +154,8 @@ func _exit_tree() -> void:
 func release(lease: String) -> void:
 	if not leases.has(lease): return
 	var id: String = leases[lease].actor
+	cancel_private(id)
+	departed[id]=true
 	leases.erase(lease)
 	owners.erase(id)
 	if not world.actors.has(id): return
@@ -154,6 +163,29 @@ func release(lease: String) -> void:
 	var brain: RefCounted = world.director.brains[id]
 	if brain.current.get("origin") == "world_door": brain.finish("interrupted", "lease_released")
 	changed.emit()
+
+func queue_private(id:String,message_id:String,line:String)->bool:
+	if not owners.has(id) or (not token.is_empty() and line.contains(token)):return false
+	var lease:Dictionary=leases[owners[id]]
+	if not lease.get("private",{}).is_empty():return false
+	lease["private"]={"id":message_id,"read":false}
+	publish(id,"player_message",{"from":"human","text":line,"message_id":message_id,"channel":"direct:"+id})
+	private_status.emit(id,message_id,"queued","")
+	return true
+
+func cancel_private(id:String)->void:
+	if not owners.has(id):return
+	var lease:Dictionary=leases[owners[id]]
+	var message:Dictionary=lease.get("private",{})
+	if message.is_empty():return
+	lease.erase("private")
+	lease.events=lease.events.filter(func(event):return event.type!="player_message" or event.data.get("message_id")!=message.id)
+	private_status.emit(id,message.id,"canceled","")
+
+func connection_state()->String:
+	if not owners.is_empty():return "connected"
+	if not departed.is_empty():return "disconnected"
+	return "connecting" if server.is_listening() else "offline"
 
 func publish(id: String, kind: String, data: Dictionary) -> bool:
 	if background.has(id):
@@ -218,13 +250,16 @@ func _process(_delta: float) -> void:
 			else:
 				peer.sent += int(written[1])
 				if peer.sent >= peer.reply.size():
+					mark_private_read(peer.get("private_delivery",{}))
 					socket.disconnect_from_host()
 					connections.remove_at(i)
 			continue
 		if peer.has("wait"):
 			var waiting: Dictionary = peer.wait
 			var result := event_result(waiting.lease, waiting.after)
-			if not result.ok or not result.events.is_empty() or now >= peer.deadline: respond(peer, 200, tool_reply(waiting.rpc, waiting.id, result))
+			if not result.ok or not result.events.is_empty() or now >= peer.deadline:
+				bind_private_delivery(peer,waiting.lease,result)
+				respond(peer,200,tool_reply(waiting.rpc,waiting.id,result))
 			continue
 		if now >= peer.deadline:
 			respond(peer, 408)
@@ -343,7 +378,9 @@ func dispatch(peer: Dictionary, rpc: bool, body: Dictionary, now: int) -> void:
 	if result.has("poll"):
 		peer.wait = {"lease":args.lease,"after":int(args.get("after",0)),"rpc":rpc,"id":id}
 		peer.deadline = now+20000
-	else: respond(peer,200,tool_reply(rpc,id,result))
+	else:
+		if method=="events" and result.get("ok",false):bind_private_delivery(peer,args.lease,result)
+		respond(peer,200,tool_reply(rpc,id,result))
 
 func tool_reply(rpc: bool, id: Variant, result: Dictionary) -> Dictionary:
 	if not rpc: return result
@@ -363,15 +400,31 @@ func respond(peer: Dictionary, status: int, body: Dictionary = {}) -> void:
 	peer.erase("buffer")
 	var socket:StreamPeerTCP=peer.socket
 	var written:Array=socket.put_partial_data(peer.reply)
-	if written[0]==OK:peer.sent=int(written[1])
+	if written[0]==OK:
+		peer.sent=int(written[1])
+		if peer.sent>=peer.reply.size():mark_private_read(peer.get("private_delivery",{}))
 
 func error(code: String) -> Dictionary:
 	return {"ok":false,"error":code}
 
 func event_result(key: String, after: int) -> Dictionary:
 	if not leases.has(key): return error("invalid_lease")
-	var events: Array = leases[key].events
-	return {"ok":true,"events":events.filter(func(row):return row.sequence > after),"oldest":events[0].sequence if not events.is_empty() else 0}
+	var lease:Dictionary=leases[key]
+	var events:Array=lease.events.filter(func(row):return row.sequence>after)
+	return {"ok":true,"events":events,"oldest":lease.events[0].sequence if not lease.events.is_empty() else 0}
+
+func bind_private_delivery(peer:Dictionary,key:String,result:Dictionary)->void:
+	var message:Dictionary=leases.get(key,{}).get("private",{})
+	if not message.is_empty() and not message.read and result.get("events",[]).any(func(row):return row.type=="player_message" and row.data.get("message_id")==message.id):
+		peer["private_delivery"]={"lease":key,"id":message.id}
+
+func mark_private_read(delivery:Dictionary)->void:
+	if delivery.is_empty() or not leases.has(delivery.lease):return
+	var lease:Dictionary=leases[delivery.lease]
+	var message:Dictionary=lease.get("private",{})
+	if message.get("id")!=delivery.id or message.get("read",false):return
+	message.read=true
+	private_status.emit(lease.actor,message.id,"read","")
 
 func command(method: Variant, args: Variant, now: int) -> Dictionary:
 	if not method is String or not TOOLS.has(method) or not args is Dictionary: return error("unknown_command")
@@ -403,6 +456,7 @@ func command(method: Variant, args: Variant, now: int) -> Dictionary:
 		var key := secret()
 		if not valid_secret(key):return error("lease_unavailable")
 		owners[id] = key
+		departed.erase(id)
 		leases[key] = {"actor":id,"expires":now+LEASE_MS,"near":false,"events":[]}
 		world.actors[id]["world_door_client"] = name
 		knock("claimed",name,id)
@@ -443,6 +497,14 @@ func command(method: Variant, args: Variant, now: int) -> Dictionary:
 			if not world.actors.has(target) or world.actors[actor].region_id != world.actors[target].region_id or world.point(world.actors[actor]).distance_to(world.point(world.actors[target])) > 8: return error("listener_unavailable")
 			if not world.director.say_command(actor,target,args.text):return error("speech_unavailable")
 			spoken.emit(actor,target,args.text)
+			return {"ok":true}
+		"reply":
+			var message:Dictionary=lease.get("private",{})
+			if message.is_empty() or message.id!=args.message_id or not message.read:return error("message_unavailable")
+			if not preload("res://scripts/island_notes.gd").valid_text(args.text):return error("invalid_text")
+			lease.erase("private")
+			lease.events=lease.events.filter(func(event):return event.type!="player_message" or event.data.get("message_id")!=message.id)
+			private_status.emit(actor,message.id,"replied",args.text)
 			return {"ok":true}
 		"events":
 			var result := event_result(key,int(args.get("after",0)))
