@@ -191,6 +191,7 @@ func setup(host:Node,source:Control,old_top:Control,settings:MenuButton)->void:
 	stock_button=button(masthead,T("storage.title"),func():game.storage_panel.open());stock_button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	stock_button.add_theme_font_size_override("font_size",12);stock_button.icon=icon("chest");stock_button.add_theme_constant_override("icon_max_width",16)
 	var door_button:=button(self,"",func():game._toggle_resident_connections())
+	game.world_door_dialog.visibility_changed.connect(func():refresh.call_deferred())
 	my_ai_button=door_button
 	door_button.name="WorldDoor"
 	door_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -347,7 +348,7 @@ func layout_residents()->void:
 	game.day_label.autowrap_mode=TextServer.AUTOWRAP_OFF
 	stock_button.clip_text=false
 	residents_panel.offset_left=-width-12;residents_panel.offset_right=-12;residents_panel.offset_top=92
-	residents_panel.offset_bottom=52+(56*f+20) if residents_collapsed else minf(get_viewport_rect().size.y-180,42+(76+game.world.director.routines.size()*52)*f)
+	residents_panel.offset_bottom=92+minf(54,44*f) if residents_collapsed else 92+minf(get_viewport_rect().size.y*.42,(42+game.world.director.routines.size()*40)*f)
 	residents_scroll.custom_minimum_size.y=0
 	residents_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if (76+game.world.director.routines.size()*52)*f<=get_viewport_rect().size.y-180 else ScrollContainer.SCROLL_MODE_AUTO
 	residents_title.text=preload("res://scripts/world_door_panel.gd").phrase("居民","Residents");manage_connections.visible=not residents_collapsed;collapse_residents.text="＋" if residents_collapsed else "－"
@@ -358,14 +359,10 @@ func layout_residents()->void:
 	for id in resident_rows:
 		var target:BoxContainer=compact_avatars if residents_collapsed else avatars
 		if resident_rows[id].get_parent()!=target:resident_rows[id].reparent(target,false)
-		avatar_buttons[id].custom_minimum_size=Vector2((34 if residents_collapsed else (180 if english else 150))*f,(34 if residents_collapsed else 48)*f)
+		avatar_buttons[id].custom_minimum_size=Vector2(minf(34*f,46) if residents_collapsed else 0,(34 if residents_collapsed else 38)*minf(f,1.2))
 		avatar_marks[id].custom_minimum_size=Vector2(15,15)
-		connection_lights[id].visible=not residents_collapsed
+		connection_lights[id].hide()
 		resident_menus[id].visible=not residents_collapsed;resident_badges[id].visible=not residents_collapsed;appearance_buttons[id].visible=not residents_collapsed
-	# Compact portraits still impose a minimum width. Expand toward the left
-	# from the right inset so the last resident stays inside the window.
-	width=maxf(width,residents_panel.get_combined_minimum_size().x)
-	residents_panel.offset_left=-width-12
 	if is_instance_valid(notification_toggle):
 		if fish_pending:
 			notification_toggle.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT);notification_toggle.offset_left=12;notification_toggle.offset_right=266;notification_toggle.offset_top=90;notification_toggle.offset_bottom=124
@@ -714,12 +711,15 @@ func layout_primary_actions()->void:
 func refresh()->void:
 	if is_instance_valid(my_ai_button) and is_instance_valid(game.island_ai):
 		var words:=preload("res://scripts/world_door_panel.gd")
-		var status_line:String=words.title_text()+" · "+game.island_ai.status_text()
+		var connection_state:String=game.island_ai.indicator_state()
+		var status_line:String="●  "+words.title_text()+" · "+words.state_label(connection_state)
 		var status_tip:String=game.island_ai.status_text(true)
 		if my_ai_caption.text!=status_line:
 			my_ai_caption.text=status_line
 			my_ai_button.accessibility_name=status_line
+		my_ai_caption.add_theme_color_override("font_color",preload("res://scripts/island_ai.gd").connection_color(connection_state))
 		if my_ai_button.tooltip_text!=status_tip:my_ai_button.tooltip_text=status_tip
+		if game.world_door_dialog.visible:game.world_door_dialog.refresh_connection_status(connection_state,status_tip)
 	visible=not ((scale_manager()!=null and scale_manager().full_modal_open()) or (game.jieqi_panel!=null and game.jieqi_panel.visible) or (game.gomoku_panel!=null and game.gomoku_panel.card.visible) or (game.chess_choice!=null and game.chess_choice.visible))
 	residents_panel.visible=not game.chat.visible and not game.atlas.visible and not resident_card.visible and not game.resident_connections.visible and not game.world_door_dialog.visible and not game.world_placement.visible and not game.editor.visible and not game.fishing_panel.visible
 	upper_status.visible=not game.editor.visible

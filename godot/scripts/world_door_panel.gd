@@ -10,7 +10,10 @@ var feedback:Label
 var copies:VBoxContainer
 var static_words:Dictionary={}
 var advanced:VBoxContainer
-var sources:OptionButton
+var source_buttons:Dictionary={}
+var selected_source_id:="codex"
+var resident_states:Dictionary={}
+var runtime_summary:Label
 var picks:Dictionary={}
 var detection:Dictionary={}
 var available:Dictionary={}
@@ -67,42 +70,71 @@ func refresh_locale()->void:
 	for item in static_words:
 		item.text=phrase(static_words[item][0],static_words[item][1])
 	refresh_sources()
+	refresh_connection_status()
 	if feedback!=null:feedback.text=""
 	refresh()
 
 func setup(host:Node)->void:
 	game=host;door=game.get("world_door") if game.get("island_ai")!=null else null
 	name="MoveInPanel";z_index=135
+	var backdrop:=StyleBoxFlat.new();backdrop.bg_color=Color("30463d");backdrop.border_color=Color("ad8053")
+	backdrop.set_border_width_all(1);backdrop.set_content_margin_all(9)
+	add_theme_stylebox_override("panel",backdrop)
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT);anchor_bottom=1
-	offset_left=-580;offset_right=-16;offset_top=76;offset_bottom=-100
-	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;add_child(scroll)
-	body=VBoxContainer.new();body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(body)
-	var header:=HBoxContainer.new();body.add_child(header)
+	offset_left=-594;offset_right=-16;offset_top=76;offset_bottom=-82
+	set_meta("watch_menu",true)
+	var shell:=VBoxContainer.new();shell.add_theme_constant_override("separation",8);add_child(shell)
+	var header:=HBoxContainer.new();shell.add_child(header)
 	var heading:=label(header,title_text());heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	bind_text(heading,"我的 AI","My AI")
-	bind_text(button(header,"",hide),"关闭","Close")
+	runtime_summary=label(header,"")
+	runtime_summary.autowrap_mode=TextServer.AUTOWRAP_OFF
+	runtime_summary.add_theme_font_size_override("font_size",13)
+	var fold:=CheckButton.new();header.add_child(fold);bind_text(fold,"本机程序 / MCP","Local program / MCP")
+	fold.name="ProgramAccess"
+	fold.toggled.connect(func(value):advanced.visible=value;refresh();scroll_program(value))
+	var close:=button(header,"",hide);close.name="MyAIClose";bind_text(close,"关闭","Close")
 	var saved:=Brain.choice(game.data_dir)
+	if Brain.PROVIDERS.has(saved.provider):selected_source_id=saved.provider
+	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;shell.add_child(scroll)
+	body=VBoxContainer.new();body.add_theme_constant_override("separation",6);body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(body)
 	bind_text(label(body,""),"1. 选一个 AI","1. Choose an AI")
-	sources=OptionButton.new();sources.name="MyAIProvider";body.add_child(sources)
+	var source_grid:=GridContainer.new();source_grid.columns=2;body.add_child(source_grid)
+	var source_group:=ButtonGroup.new()
 	for id in Brain.PROVIDERS:
-		sources.add_item(Brain.PROVIDERS[id]);sources.set_item_metadata(sources.item_count-1,id)
-		if saved.provider==id:sources.select(sources.item_count-1)
-	sources.item_selected.connect(func(_index):check_login())
+		var tile:=button(source_grid,Brain.PROVIDERS[id],func():selected_source_id=id;check_login())
+		tile.name="MyAIProvider_"+id;tile.toggle_mode=true;tile.button_group=source_group
+		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tile.custom_minimum_size.y=38
+		tile.clip_text=true;tile.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		var picked:=StyleBoxFlat.new();picked.bg_color=Color("435d49");picked.border_color=Color("d2b37a");picked.set_border_width_all(2)
+		var unpicked:=picked.duplicate() as StyleBoxFlat;unpicked.bg_color=Color("2a3c34");unpicked.border_color=Color("94714e");unpicked.set_border_width_all(1)
+		tile.add_theme_stylebox_override("normal",unpicked)
+		tile.add_theme_stylebox_override("pressed",picked)
+		tile.set_pressed_no_signal(id==selected_source_id);source_buttons[id]=tile
+	bind_text(label(body,""),"2. 选择居民","2. Choose residents")
+	var choices:=GridContainer.new();choices.columns=2;body.add_child(choices)
+	for id in Brain.IDS:
+		if door!=null and not game.world.director.brains.has(id):continue
+		var cell:=HBoxContainer.new();cell.size_flags_horizontal=Control.SIZE_EXPAND_FILL;choices.add_child(cell)
+		var pick:=CheckBox.new();pick.name="MyAI_"+id;pick.size_flags_horizontal=Control.SIZE_EXPAND_FILL;pick.clip_text=true;cell.add_child(pick)
+		picks[id]=pick;pick.button_pressed=id in saved.residents or (saved.residents.is_empty() and id=="codex")
+		pick.toggled.connect(func(_value):refresh_fields())
+		var image:=TextureRect.new();image.custom_minimum_size=Vector2(26,26);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;image.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		image.texture=resident_portrait(id);cell.add_child(image);cell.move_child(image,0)
+		var connection:=label(cell,"");connection.autowrap_mode=TextServer.AUTOWRAP_OFF
+		connection.add_theme_font_size_override("font_size",12);resident_states[id]=connection
+	summary=label(body,"")
+	summary.add_theme_font_size_override("font_size",13)
+	var actions:=HBoxContainer.new();shell.add_child(actions)
 	var settings:=Brain.Credentials.read_settings(game.data_dir)
 	api_options=VBoxContainer.new();body.add_child(api_options)
 	api_base=LineEdit.new();api_base.text=str(settings.get_value("openai","base","https://api.openai.com/v1"));api_options.add_child(api_base)
 	api_model=LineEdit.new();api_model.text=str(settings.get_value("openai","thinking","gpt-6.1-terra"));api_options.add_child(api_model)
 	api_key=LineEdit.new();api_key.secret=true;api_options.add_child(api_key)
 	local_model=LineEdit.new();local_model.text=str(settings.get_value("openai","local_model","qwen2.5:3b"));body.add_child(local_model)
-	bind_text(label(body,""),"2. 选住在哪位居民身上","2. Choose residents")
-	var choices:=HFlowContainer.new();body.add_child(choices)
-	for id in Brain.IDS:
-		if door!=null and not game.world.director.brains.has(id):continue
-		var pick:=CheckBox.new();pick.name="MyAI_"+id;choices.add_child(pick)
-		picks[id]=pick;pick.button_pressed=id in saved.residents or (saved.residents.is_empty() and id=="codex")
-		pick.toggled.connect(func(_value):refresh_fields())
 	multi=label(body,"")
-	move_in=button(body,"",connect_ai);move_in.name="MyAIMoveIn";bind_text(move_in,"3. 住进来","3. Move in")
+	move_in=button(actions,"",connect_ai);move_in.name="MyAIMoveIn";move_in.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bind_text(move_in,"住进来","Move in")
 	login_hint=label(body,"");login_hint.name="MyAILoginHint"
 	var login_actions:=HBoxContainer.new();body.add_child(login_actions)
 	login_copy=button(login_actions,"",func():DisplayServer.clipboard_set("claude" if login_source=="claude" else "codex login"))
@@ -110,34 +142,36 @@ func setup(host:Node)->void:
 	bind_text(login_copy,"复制登录命令","Copy sign-in command")
 	login_retry=button(login_actions,"",check_login);login_retry.name="MyAIRecheckLogin"
 	bind_text(login_retry,"重新检查","Check again")
-	summary=label(body,"")
 	if door==null:summary.text=phrase("进入岛上后开始连接。","Connects when you enter the island.") if not saved.residents.is_empty() else phrase("没接","Not connected")
-	retry_button=button(body,"",func():
+	retry_button=button(actions,"",func():
 		game.island_ai.retry()
 		summary.text=game.island_ai.status_text(true)
 		retry_button.hide())
 	retry_button.name="MyAIRetry";bind_text(retry_button,"重接","Reconnect")
+	retry_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	retry_button.hide()
 	recovery=label(body,"");recovery.hide()
 	auth_copy=button(body,"",func():DisplayServer.clipboard_set("claude"))
 	auth_copy.name="MyAICopyClaudeLogin"
 	bind_text(auth_copy,"复制登录命令","Copy sign-in command")
 	auth_copy.hide()
-	test_button=button(body,"",test_connection);test_button.name="MyAITestConnection"
+	test_button=button(actions,"",test_connection);test_button.name="MyAITestConnection";test_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	actions.move_child(test_button,1)
 	bind_text(test_button,"测试连接","Test connection")
 	test_status=label(body,"");test_status.name="MyAITestResult"
 	cli_timeout=label(body,"")
 	var timeout_words:=["首次连接和测试最多等 %d 秒，之后每次最多 %d 秒。","Allow up to %d seconds for the first connection or test, then %d seconds per request."]
 	var deadlines:=[Brain.FIRST_CLI_SECONDS,Brain.LATER_CLI_SECONDS]
 	bind_text(cli_timeout,timeout_words[0]%deadlines,timeout_words[1]%deadlines)
-	bind_text(button(body,"",func():save_selection("",[])),"离开","Move out")
+	var leave:=button(actions,"",func():save_selection("",[]));leave.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bind_text(leave,"离开","Move out")
+	for action in actions.get_children():
+		action.clip_text=true
+		action.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	advanced=VBoxContainer.new()
-	var fold:=CheckButton.new();body.add_child(fold);bind_text(fold,"高级：让你自己的程序进来","Advanced: Connect your own program")
-	fold.name="ProgramAccess"
-	fold.toggled.connect(func(value):advanced.visible=value;refresh())
 	body.add_child(advanced);advanced.hide()
 	if door==null:
-		fold.hide()
+		fold.disabled=true
+		fold.tooltip_text=phrase("进岛后可开启程序接入。","Program access is available after entering the island.")
 		finish_setup()
 		return
 	state=label(advanced,"")
@@ -157,6 +191,33 @@ func setup(host:Node)->void:
 	door.changed.connect(refresh)
 	finish_setup()
 
+func scroll_program(opened:bool)->void:
+	var scroll:ScrollContainer=body.get_parent()
+	if opened and is_instance_valid(toggle):scroll.ensure_control_visible.call_deferred(toggle)
+	else:scroll.scroll_vertical=0
+
+func resident_portrait(id:String)->Texture2D:
+	var renderer:RefCounted
+	var work:Variant
+	if door!=null:
+		renderer=game.library
+		work=renderer.artworks.get(renderer.visual_appearance(game.world.actors[id]),{})
+	else:
+		renderer=preload("res://scripts/character_library.gd").new()
+		var catalog:=preload("res://scripts/resident_catalog.gd").new()
+		var art_id:String=catalog.appearance_for(id)
+		work=JSON.parse_string(FileAccess.get_file_as_string("res://content/characters/"+art_id+".json"))
+	if not work is Dictionary:return null
+	var frames:Dictionary=work.get("frames",{})
+	var frame: String = "idle_down" if frames.has("idle_down") else "down_0"
+	if not frames.has(frame):return null
+	var picture:Image=renderer.render(work,frame)
+	var bounds:=picture.get_used_rect()
+	if bounds.has_area():
+		bounds.size.y=mini(bounds.size.y,ceili(bounds.size.x*.85))
+		picture=picture.get_region(bounds)
+	return ImageTexture.create_from_image(picture)
+
 func finish_setup()->void:
 	visibility_changed.connect(func():
 		if visible and detection.is_empty():
@@ -165,6 +226,7 @@ func finish_setup()->void:
 		refresh())
 	Text.events.changed.connect(refresh_locale)
 	refresh_sources()
+	refresh_connection_status()
 	hide()
 
 func _process(_delta:float)->void:
@@ -196,7 +258,7 @@ func _process(_delta:float)->void:
 			refresh_sources()
 	if Time.get_ticks_msec()>=next_status:
 		next_status=Time.get_ticks_msec()+500
-		if door!=null and summary.get_meta("save_error_until",0)<Time.get_ticks_msec():summary.text=game.island_ai.status_text(true)
+		if door==null:refresh_connection_status()
 		retry_button.visible=door!=null and game.island_ai.disconnected()
 		refresh_recovery()
 
@@ -208,18 +270,18 @@ func _exit_tree()->void:
 func check_login()->void:
 	if login_job.has("pid"):Brain.clear_helper(login_job)
 	login_job={}
-	login_source=str(sources.get_selected_metadata())
+	login_source=selected_source_id
 	if login_source in ["claude","codex"]:
 		login_job=Brain.helper(game.data_dir,"login-"+login_source)
 	login_state="unknown" if login_job.is_empty() else "checking"
 	refresh_fields()
 
 func refresh_sources()->void:
-	var index:=0
 	for id in Brain.PROVIDERS:
 		var tail:=""
 		if available.has(id):tail=phrase(" · 已安装"," · Installed") if available[id] else phrase(" · 未找到"," · Not found")
-		sources.set_item_text(index,Brain.PROVIDERS[id]+tail);index+=1
+		source_buttons[id].text=Brain.PROVIDERS[id]+tail
+		source_buttons[id].tooltip_text=source_buttons[id].text
 	for id in picks:
 		picks[id].text=Text.resident(game.world,id) if door!=null else Text.text("resident."+id)
 		if picks[id].text=="resident."+id:
@@ -228,14 +290,31 @@ func refresh_sources()->void:
 	api_key.placeholder_text=phrase("API 密钥（留空保留）","API key (blank keeps current key)")
 	refresh_fields()
 
+static func state_label(value:String)->String:
+	return Brain.connection_label(value)
+
+func refresh_connection_status(island_state:String="",island_detail:String="")->void:
+	var saved:=Brain.choice(game.data_dir) if door==null else {}
+	for id in resident_states:
+		var value:String=game.island_ai.resident_connection_state(id) if door!=null else "pending" if id in saved.residents else "offline"
+		var badge:Label=resident_states[id]
+		badge.text=state_label(value)
+		badge.add_theme_color_override("font_color",Brain.connection_color(value))
+	var combined:String=(island_state if not island_state.is_empty() else game.island_ai.indicator_state()) if door!=null else "pending" if not saved.residents.is_empty() else "offline"
+	runtime_summary.text="●  "+state_label(combined)
+	runtime_summary.add_theme_color_override("font_color",Brain.connection_color(combined))
+	if summary.get_meta("save_error_until",0)>Time.get_ticks_msec():return
+	summary.text=(island_detail if not island_detail.is_empty() else game.island_ai.status_text(true)) if door!=null and combined!="offline" else phrase("进岛后连接","Connects on entry") if combined=="pending" else ""
+	summary.visible=not summary.text.is_empty()
+
 func refresh_fields()->void:
-	var source:String=sources.get_selected_metadata()
+	var source:=selected_source_id
 	api_options.visible=source=="api"
 	local_model.visible=source=="local"
 	var count:=selected().size()
 	var needs_login:=source==login_source and login_state=="signed_out"
 	move_in.disabled=count==0 or needs_login
-	move_in.text=phrase("3. 住进来（需先登录）","3. Move in (sign in first)") if needs_login else phrase("3. 住进来","3. Move in")
+	move_in.text=phrase("先登录","Sign in first") if needs_login else phrase("住进来","Move in")
 	login_hint.visible=source==login_source and login_state in ["checking","signed_out"]
 	login_hint.text=phrase("正在检查登录…","Checking sign-in…") if login_state=="checking" else (
 		phrase("在终端运行 claude，按提示登录。","Run claude in Terminal and follow the sign-in prompts.") if source=="claude" else
@@ -253,7 +332,7 @@ func refresh_fields()->void:
 	refresh_recovery()
 
 func refresh_recovery()->void:
-	var selected_source:String=sources.get_selected_metadata()
+	var selected_source:=selected_source_id
 	var connection_source:String=game.island_ai.provider if door!=null else ""
 	var connection_code:String=game.island_ai.connection_error() if door!=null else ""
 	var diagnostic_code:=test_result if test_source==selected_source and test_job.is_empty() else ""
@@ -264,7 +343,7 @@ func refresh_recovery()->void:
 	auth_copy.visible=(connection_source=="claude" and connection_code=="auth") or (selected_source=="claude" and diagnostic_code=="auth")
 
 func test_connection()->void:
-	var source:String=sources.get_selected_metadata()
+	var source:=selected_source_id
 	if not test_job.is_empty() or source not in ["codex","claude"]:return
 	test_source=source
 	test_job=Brain.helper(game.data_dir,source,Brain.CONNECTION_PROBE)
@@ -280,7 +359,7 @@ func select_resident(id:String)->void:
 	refresh_fields()
 
 func connect_ai()->void:
-	var source:String=sources.get_selected_metadata()
+	var source:=selected_source_id
 	if source in ["api","local"]:
 		var settings:=Brain.Credentials.read_settings(game.data_dir)
 		if source=="api":
@@ -305,11 +384,11 @@ func save_selection(source:String,ids:Array)->void:
 	summary.remove_meta("save_error_until")
 	if door!=null:
 		game.island_ai.apply(source,ids)
-		summary.text=game.island_ai.status_text(true)
-	else:summary.text=phrase("进入岛上后开始连接。","Connects when you enter the island.") if not ids.is_empty() else phrase("没接","Not connected")
+	refresh_connection_status()
 
 func show_error(zh:String,en:String)->void:
 	summary.text=phrase(zh,en)
+	summary.show()
 	summary.set_meta("save_error_until",Time.get_ticks_msec()+5000)
 
 func shell_word(value:String)->String:return "'"+value.replace("'","'\\''")+"'"

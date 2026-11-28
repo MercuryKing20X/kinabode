@@ -505,6 +505,33 @@ static func row_disconnected(row:Dictionary)->bool:
 func disconnected()->bool:
 	return rows.values().any(row_disconnected)
 
+func resident_connection_state(id:String)->String:
+	if rows.has(id):
+		var row:Dictionary=rows[id]
+		if row_disconnected(row):return "disconnected"
+		if row.last<0 or row.get("reconnecting",false):return "connecting"
+		return "connected"
+	if game.world_door.owners.has(id):return "connected"
+	if game.world.director.model_controlled(id) and game.connection_history!=null:
+		match game._connection_light(id).state:
+			"ready":return "connected"
+			"connecting":return "connecting"
+			"disconnected","error":return "disconnected"
+	return "offline"
+
+func indicator_state()->String:
+	for state in ["disconnected","connecting","connected"]:
+		for id in game.world.director.routines:
+			if resident_connection_state(id)==state:return state
+	return "offline"
+
+static func connection_color(state:String)->Color:
+	match state:
+		"connected":return Color("a9d9a5")
+		"connecting","pending":return Color("ecd08d")
+		"disconnected":return Color("f49c90")
+		_:return Color("c0cac2")
+
 func status_text(full:bool=false)->String:
 	var en:=TranslationServer.get_locale().begins_with("en")
 	if rows.is_empty():
@@ -513,6 +540,14 @@ func status_text(full:bool=false)->String:
 			if not game.world.actors.has(id):continue
 			visitors.append(("Living here" if en else "住着")+" · "+str(game.world.actors[id].get("world_door_client",""))+" · "+Words.resident(game.world,id))
 		if not visitors.is_empty():return "\n".join(visitors) if full else visitors[0]+(" +"+str(visitors.size()-1) if visitors.size()>1 else "")
+		if indicator_state()!="offline":
+			var legacy:=PackedStringArray()
+			for id in game.world.director.routines:
+				var state:=resident_connection_state(id)
+				if state=="offline":continue
+				var status:String=connection_label(state)
+				legacy.append(Words.resident(game.world,id)+" · "+str(game._connection_light(id).provider)+" · "+status)
+			if not legacy.is_empty():return "\n".join(legacy) if full else legacy[0]
 		return "Not connected" if en else "没接"
 	var lines:=PackedStringArray()
 	var displayed:Array=rows.keys()
@@ -542,6 +577,15 @@ func status_text(full:bool=false)->String:
 		if full or lines.is_empty():lines.append(detail)
 	if not full and rows.size()>1:lines[0]+=" +"+str(rows.size()-1)
 	return "\n".join(lines)
+
+static func connection_label(value:String)->String:
+	var en:=TranslationServer.get_locale().begins_with("en")
+	match value:
+		"connected":return "Connected" if en else "已接入"
+		"connecting":return "Connecting" if en else "正在接"
+		"disconnected":return "Disconnected" if en else "已断开"
+		"pending":return "Pending" if en else "待进岛"
+		_:return "Offline" if en else "未接入"
 
 func _exit_tree()->void:
 	for id in rows:cancel(id)

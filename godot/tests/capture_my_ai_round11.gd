@@ -37,17 +37,7 @@ func run()->void:
 	verify(await UI.click(self,game.island_hud.my_ai_button),"opened My AI from HUD")
 	var panel:Control=game.world_door_dialog
 	if OS.get_environment("MY_AI_PROVIDER")=="claude":
-		verify(await UI.click(self,panel.sources),"opened provider menu")
-		var popup:PopupMenu=panel.sources.get_popup()
-		var at:=Vector2(popup.size.x*.5,1.5*float(popup.size.y)/panel.sources.item_count)
-		if popup.is_embedded():await mouse(at+Vector2(popup.position))
-		else:
-			for down in [true,false]:
-				var event:=InputEventMouseButton.new()
-				event.button_index=MOUSE_BUTTON_LEFT;event.position=at;event.pressed=down
-				popup.push_input(event,true)
-				await process_frame
-		verify(panel.sources.get_selected_metadata()=="claude","selected Claude through provider menu")
+		verify(await UI.click(self,panel.source_buttons.claude) and panel.selected_source_id=="claude","selected Claude through provider card")
 	var expected:=OS.get_environment("MY_AI_EXPECT_ERROR")
 	verify(panel.cli_timeout.text.contains("90") and panel.cli_timeout.text.contains("60"),"panel discloses both CLI deadlines")
 	if busy:
@@ -61,7 +51,7 @@ func run()->void:
 		verify(panel.summary.text.contains(reasons[expected]),"correct first-failure reason: "+panel.summary.text)
 		if expected in ["auth","timeout","invalid_key","network","model_missing"]:
 			verify(panel.recovery.visible and not panel.recovery.text.is_empty(),"matching recovery advice is visible")
-		if expected=="auth" and panel.sources.get_selected_metadata()=="claude":
+		if expected=="auth" and panel.selected_source_id=="claude":
 			verify(panel.recovery.text.contains("打开终端运行 claude"),"Claude login instructions name its CLI")
 			var clipboard:=DisplayServer.clipboard_get()
 			verify(await UI.click(self,panel.auth_copy) and DisplayServer.clipboard_get()=="claude","copy button copies only claude")
@@ -73,7 +63,7 @@ func run()->void:
 		var mode_file:=FileAccess.open(fake.path_join("mode"),FileAccess.WRITE)
 		mode_file.store_string("success");mode_file.close()
 		if expected=="missing":
-			verify(FileAccess.set_unix_permissions(fake.path_join(str(panel.sources.get_selected_metadata())),448)==OK,"installed the test executable before explicit retry")
+			verify(FileAccess.set_unix_permissions(fake.path_join(panel.selected_source_id),448)==OK,"installed the test executable before explicit retry")
 		verify(await UI.click(self,panel.retry_button),"clicked Reconnect")
 		started_at=Time.get_ticks_msec()
 	verify(await wait_wall(func():return "住着" in panel.summary.text or "Living here" in panel.summary.text,15),"visible Living here within fifteen seconds")
@@ -82,7 +72,7 @@ func run()->void:
 		verify(world().work.jobs.get("codex",{}).get("id","")==job_id,"same real wood job is still in progress after reply")
 		verify(not game.island_ai.rows.codex.pending.is_empty(),"first plan is queued while wood job is busy")
 	await shot("living")
-	var button:Button=panel.body.get_child(0).get_child(1)
+	var button:Button=panel.find_child("MyAIClose",true,false)
 	verify(await UI.click(self,button),"closed panel without changing selection")
 	verify(await wait_wall(func():return game.island_ai.rows.codex.get("receipt",{}).get("status")=="completed",100 if busy else 45),"first plan completed through world action")
 	var brain:RefCounted=world().director.brains.codex

@@ -2,6 +2,8 @@
 
 请按[三步连接说明](AI_CONNECTION.md)开始。 / Start with the [three-step connection guide](AI_CONNECTION.md).
 
+开始页和岛内共用卡片式面板：四种来源同屏，勾选居民与实际接入状态分别显示。岛内右上角指示和面板使用同一份连接状态；本机 MCP 仍在独立折叠区。 / The title screen and island share the same card layout. Resident selections are separate from actual connection status. The island indicator and panel use the same connection state; local MCP has its own expandable section.
+
 「测试连接」独立验证所选来源，不改变居民绑定。点「住进来」才开始生成居民打算，可在右上角查看状态并重接。首次请求和测试最多等待 90 秒，已接通后的请求最多 60 秒。 / Test Connection checks your provider without changing residents. Move In starts the resident’s planning; the island status shows progress and reconnection options. First and test requests wait up to 90 seconds; later requests wait up to 60 seconds.
 
 开发时用假进程和临时游戏目录。协议集成请见[高级](AI_CONNECTION.md#高级--advanced)。 / Use fake processes and temporary game data for development. See [Advanced](AI_CONNECTION.md#高级--advanced) for integration.

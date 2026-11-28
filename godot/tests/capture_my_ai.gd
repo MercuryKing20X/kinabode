@@ -35,6 +35,10 @@ func run()->void:
 		verify(await UI.click(self,title.menu.get_node("new")),"entered opening")
 		await wait_wall(func():return is_instance_valid(current_scene) and current_scene.get("island_ai")!=null,12)
 		game=current_scene
+		if OS.get_environment("MY_AI_LAYOUT")=="1":
+			await connection_layout()
+			quit(1 if failures else 0)
+			return
 	else:
 		await start_game(opening)
 		await hold(12)
@@ -120,6 +124,30 @@ func private_round_trip()->void:
 	await wait_wall(func():return false,1)
 	verify(not game.dialogue.histories.get("direct:codex",[]).any(func(entry):return entry.sender_id=="codex" and entry.get("request_id")==canceled.message_id),"stopped turn does not publish a late reply")
 
+func connection_layout()->void:
+	var hud:Node=game.island_hud
+	var panel:Control=game.world_door_dialog
+	for dimensions in [Vector2i(960,640),Vector2i(1280,800),Vector2i(1920,900)]:
+		root.size=dimensions
+		hud.residents_collapsed=false
+		hud.layout_residents()
+		await hold(6)
+		verify(hud.residents_panel.size.x<=root.size.x*.58,"expanded residents stay within the width cap at "+str(dimensions))
+		await shot("residents-"+str(dimensions.x))
+		verify(await UI.click(self,hud.my_ai_button),"HUD opens the shared page at "+str(dimensions))
+		await hold(5)
+		var scroll:ScrollContainer=panel.body.get_parent()
+		var visible_area:=scroll.get_global_rect()
+		for tile in panel.source_buttons.values()+panel.picks.values():
+			verify(visible_area.grow(1).encloses(tile.get_global_rect()),"visible card "+str(tile.name)+" at "+str(dimensions))
+		verify(panel.get_global_rect().encloses(panel.move_in.get_global_rect()) and not hud.residents_panel.visible,"primary action fits and resident panel stays hidden")
+		verify(hud.my_ai_caption.text.contains(panel.runtime_summary.text.trim_prefix("●  ")),"HUD and panel agree on connection")
+		if dimensions.x==960:
+			verify(await UI.click(self,panel.source_buttons.claude) and panel.selected_source_id=="claude","Claude source is selectable as a card")
+			verify(await UI.click(self,panel.source_buttons.codex) and panel.selected_source_id=="codex","Codex source is selectable as a card")
+		await shot("my-ai-"+str(dimensions.x))
+		verify(await UI.click(self,panel.find_child("MyAIClose",true,false)),"close panel via its fixed header")
+
 func choose_from_hud()->void:
 	await key(KEY_SPACE)
 	await hold(4)
@@ -131,21 +159,10 @@ func choose_from_hud()->void:
 	await hold(8)
 	var panel:Control=game.world_door_dialog
 	if OS.get_environment("MY_AI_PROVIDER")=="claude":
-		await UI.click(self,panel.sources)
-		var popup:PopupMenu=panel.sources.get_popup()
-		var viewport:Viewport=popup
-		var click:=Vector2(popup.size.x*.5,1.5*float(popup.size.y)/panel.sources.item_count)
-		if popup.is_embedded():click+=Vector2(popup.position);viewport=root
-		var motion:=InputEventMouseMotion.new();motion.position=click;motion.global_position=click;viewport.push_input(motion,true)
-		for down in [true,false]:
-			var event:=InputEventMouseButton.new()
-			event.button_index=MOUSE_BUTTON_LEFT;event.position=click;event.global_position=click;event.pressed=down
-			viewport.push_input(event,true)
-			await process_frame
-		verify(panel.sources.get_selected_metadata()=="claude","selected Claude Code from its real popup")
+		verify(await UI.click(self,panel.source_buttons.claude) and panel.selected_source_id=="claude","selected Claude Code from its card")
 	await shot("island-panel")
 	verify(await UI.click(self,panel.move_in),"moved in via input")
-	var close:Button=panel.body.get_child(0).get_child(1)
+	var close:Button=panel.find_child("MyAIClose",true,false)
 	await UI.click(self,close)
 
 func walk_to_moon()->void:
