@@ -111,6 +111,7 @@ func setup(host:Node)->void:
 	login_retry=button(login_actions,"",check_login);login_retry.name="MyAIRecheckLogin"
 	bind_text(login_retry,"重新检查","Check again")
 	summary=label(body,"")
+	if door==null:summary.text=phrase("进入岛上后开始连接。","Connects when you enter the island.") if not saved.residents.is_empty() else phrase("没接","Not connected")
 	retry_button=button(body,"",func():
 		game.island_ai.retry()
 		summary.text=game.island_ai.status_text(true)

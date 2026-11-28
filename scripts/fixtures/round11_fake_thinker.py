@@ -13,6 +13,23 @@ if sys.argv[1:] == ["features", "list"]:
 base = Path(os.environ["HABITAT_THINKER_FAKE_DIR"])
 mode = (base / "mode").read_text().strip()
 prompt = sys.stdin.read()
+if mode == "private-round-trip":
+    if "--version" in sys.argv:
+        print("codex 0.169.1")
+        sys.exit()
+    if not prompt:
+        sys.exit()
+    state = json.loads(prompt.rstrip().rsplit("\n", 1)[-1])
+    if "dialogue" in state:
+        dialogue = state["dialogue"]
+        assert dialogue["channel_id"] == "direct:codex"
+        assert dialogue["message"] == "PRIVATE_HELLO"
+        assert "GROUP_MARKER" not in json.dumps(dialogue)
+        print(json.dumps({"reply": "Private hello from the island."}))
+    else:
+        print(json.dumps({"reason": "Wave a little hello.", "steps": [
+            {"action": "gesture", "kind": "wave"}]}))
+    sys.exit()
 assert not list(Path.cwd().iterdir())
 if Path(sys.argv[0]).name == "codex":
     assert "--json" in sys.argv and "shell_tool" in sys.argv

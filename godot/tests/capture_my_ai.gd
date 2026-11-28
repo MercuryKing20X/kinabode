@@ -81,8 +81,44 @@ func run()->void:
 	verify(game.island_ai.rows.get("codex",{}).get("last",-1)>=0,"valid plan accepted")
 	await wait_wall(func():return not game.world.director.brains.codex.intention.basic.result.is_empty(),15)
 	print("MY_AI_ACTION ",game.world.director.brains.codex.intention.basic.result)
+	if OS.get_environment("MY_AI_PRIVATE")=="1":
+		await private_round_trip()
 	await shot("connected")
 	quit(1 if failures else 0)
+
+func private_round_trip()->void:
+	var ai:Node=game.island_ai
+	if ai.rows.codex.receipt.is_empty():
+		var brain:RefCounted=game.world.director.brains.codex
+		print("MY_AI_ACTION_WAIT ",[ai.rows.codex.pending,ai.rows.codex.get("running_action",""),brain.current,brain.eligible(true),brain.busy(),game.world.activities.opening_party,game.world.director.time])
+	verify(ai.rows.codex.receipt.get("status")=="completed","world action produced its real completion receipt")
+	game.world_door_dialog.show()
+	await wait_wall(func():return game.world_door_dialog.summary.text.contains("Last action completed") or game.world_door_dialog.summary.text.contains("上一项行动已完成"),3)
+	verify(game.world_door_dialog.summary.text.contains("Last action completed") or game.world_door_dialog.summary.text.contains("上一项行动已完成"),"same panel displays the action receipt")
+	await shot("action-receipt")
+	game.world_door_dialog.hide()
+	game._record_chat("group:all","human","GROUP_MARKER")
+	game._select_chat("codex");game.chat.show()
+	game.chat_input.text="PRIVATE_HELLO"
+	verify(await UI.click(self,game.chat_send_button),"player sends a real private chat input")
+	game._select_chat("companion-2")
+	var received:bool=await wait_wall(func():return game.dialogue.histories.get("direct:codex",[]).any(func(entry):return entry.text=="Private hello from the island."),12)
+	verify(received,"reply returns to the original private channel after switching")
+	verify(not game.dialogue.histories.get("direct:companion-2",[]).any(func(entry):return entry.text=="Private hello from the island."),"reply never enters the selected unrelated channel")
+	var rows:Array=game.dialogue.histories.get("direct:codex",[])
+	var sent:Array=rows.filter(func(entry):return entry.text=="PRIVATE_HELLO")
+	var answers:Array=rows.filter(func(entry):return entry.text=="Private hello from the island.")
+	verify(sent.size()==1 and answers.size()==1 and answers[0].get("request_id")==sent[0].message_id,"one reply is linked to the exact player message")
+	game._select_chat("codex")
+	await shot("private-reply")
+	var canceled:Dictionary=game._record_chat("direct:codex","human","PRIVATE_HELLO")
+	ai.queue_direct("codex",canceled)
+	ai.send_prompt("codex",ai.rows.codex,Time.get_ticks_msec())
+	verify(ai.rows.codex.has("direct_turn"),"second private request is in flight before stop")
+	game._cancel_resident_turn("codex")
+	verify(not ai.rows.codex.has("direct_turn") and not ai.rows.codex.has("direct_queue"),"stop removes the request binding")
+	await wait_wall(func():return false,1)
+	verify(not game.dialogue.histories.get("direct:codex",[]).any(func(entry):return entry.sender_id=="codex" and entry.get("request_id")==canceled.message_id),"stopped turn does not publish a late reply")
 
 func choose_from_hud()->void:
 	await key(KEY_SPACE)

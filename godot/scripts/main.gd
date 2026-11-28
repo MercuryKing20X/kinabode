@@ -1119,6 +1119,16 @@ func _send(text: String) -> void:
 	_send_direct(chat_actor,text)
 
 # A visitor receives player text through its lease, never through local orders.
+func _send_island_ai_direct(id:String,text:String,recorded_entry:Dictionary={}) -> bool:
+	if not is_instance_valid(island_ai) or not island_ai.rows.has(id):return false
+	if not island_ai.can_queue_direct(id):
+		status.text="AI is busy or disconnected." if TranslationServer.get_locale().begins_with("en") else "AI 正忙或已断开。"
+		return true
+	var entry:Dictionary=recorded_entry if not recorded_entry.is_empty() else _record_chat(Channels.direct(id),"human",text)
+	island_ai.queue_direct(id,entry)
+	_finish_chat_input()
+	return true
+
 func _notify_world_door_chat(text:String)->bool:
 	if not is_instance_valid(world_door) or (world_door.owners.is_empty() and world_door.background.is_empty()):return false
 	var fallback:Array=command_page.selected.duplicate() if group_chat else [chat_actor]
@@ -1126,6 +1136,7 @@ func _notify_world_door_chat(text:String)->bool:
 	var parsed:Dictionary=local_host_commands.parser.parse_command(world,text,fallback)
 	var recipients:Array=parsed.actor_ids if parsed.get("ok",false) else fallback
 	if not parsed.get("explicit_targets",false) and not group_chat and (world_door.owners.has(chat_actor) or world_door.background.has(chat_actor)):recipients=[chat_actor]
+	if not group_chat and recipients==[chat_actor] and _send_island_ai_direct(chat_actor,text):return true
 	var delivered:Array=[]
 	for id in recipients:
 		if world_door.publish(id,"player_message",{"from":"human","text":text}):delivered.append(id)
@@ -1146,6 +1157,7 @@ var next_chat:Dictionary={}
 var next_chat_due:Dictionary={}
 var next_chat_sources:Dictionary={}
 func _send_direct(actor_id: String,text: String,recorded_entry:Dictionary={}) -> void:
+	if _send_island_ai_direct(actor_id,text,recorded_entry):return
 	if is_instance_valid(world_door) and world_door.publish(actor_id,"player_message",{"from":"human","text":text}):
 		if recorded_entry.is_empty():_record_chat(Channels.direct(actor_id),"human",text)
 		_finish_chat_input()
@@ -2161,6 +2173,7 @@ func _discuss_project(id: String) -> void:
 	_send(T("ui.main.house_plan_request") % id)
 
 func _cancel_resident_turn(id: String) -> void:
+	if is_instance_valid(island_ai):island_ai.stop_resident(id)
 	next_chat.erase(id);next_chat_due.erase(id);next_chat_sources.erase(id)
 	if intentions!=null:intentions.cancel(id)
 	if memory_life!=null:memory_life.cancel_pending(id)
