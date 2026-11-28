@@ -32,15 +32,19 @@ var drawn_props:Array[Dictionary]=[]
 var drawn_planters:Array[Dictionary]=[]
 var location_highlight:=Vector2.ZERO
 var location_highlight_until:=-1.0
-func focus_location(point:Vector2)->void:
+var location_caption:=""
+func focus_location(point:Vector2,caption:String="")->void:
 	show_region("home");follow_player=false;overview=false;center=point;zoom=default_zoom("home",point)
-	location_highlight=point;location_highlight_until=clock+5;queue_redraw()
+	location_highlight=point;location_caption=caption;location_highlight_until=clock+5;queue_redraw()
 func _draw()->void:
 	super._draw()
 	if clock<location_highlight_until and region_id=="home":
 		var p:Vector2=screen(location_highlight)
 		draw_arc(p,48*zoom,0,TAU,32,Color("ffe8a4"),3)
-		draw_string(font,p+Vector2(-36,-58)*zoom,LocalText.text("system.island_v3_view.here"),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("fff4db"))
+		var caption:String=LocalText.text("system.island_v3_view.here") if location_caption.is_empty() else location_caption
+		var at:=p-Vector2(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5,58*zoom)
+		draw_string_outline(font,at,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16,4,Color("24392f"))
+		draw_string(font,at,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("fff4db"))
 func _ready()->void:
 	super._ready()
 	props.build(JSON.parse_string(FileAccess.get_file_as_string("res://content/island-v3-style.json")))

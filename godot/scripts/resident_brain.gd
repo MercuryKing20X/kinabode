@@ -589,6 +589,11 @@ func _advance_body(delta:float)->void:
 	if not current.is_empty() or clock<next_decision:return
 	if intention.outings.meetings!=null and intention.outings.meetings.reserved_guest(id):return
 	next_decision=clock+2
+	if id==world.flower_creation.creations.SHORE_RESIDENT and not world.director.model_controlled(id) and not world.activities.following.has(id) and world.hunger.rank(id)<2 and eligible() and not busy() and not world._routes.has(id):
+		var shore:Dictionary=world.flower_creation.creations.shore_plan(id,clock)
+		if not shore.is_empty() and intention.basic.accept(shore,"local"):
+			current["shore_project"]=true
+			return
 	var choices:Array=candidates()
 	var proposed:Dictionary=intention.candidate(choices)
 	if not proposed.is_empty():

@@ -120,6 +120,7 @@ func receipt(error:String)->void:
 	var row:Dictionary={"event":"basic_step","actor":b.id,"at":b.clock,"source":c.origin,"index":c.index,"action":step.action,"ok":error.is_empty(),"reason":error}
 	b.trace(row)
 	if not error.is_empty():
+		if c.get("shore_project",false):b.world.flower_creation.creations.stop_shore_project(error)
 		result={"id":c.action_id,"status":"failed","step":c.index,"error":error}
 		var refusal:Dictionary=b.world.flower_creation.creations.last_refusal.get(b.id,{})
 		if step.action in ["place_piece","remove_piece","name_place"] and refusal.get("error")==error and refusal.has("message"):result["message"]=refusal.message
@@ -139,6 +140,7 @@ func interrupted(reason:String)->void:
 	if c.get("failed_step",false) or int(c.index)>=c.basic_plan.steps.size():return
 	var action:String=c.basic_plan.steps[c.index].action
 	var why:String=reason if not reason.is_empty() else "interrupted"
+	if c.get("shore_project",false):b.world.flower_creation.creations.stop_shore_project(why)
 	result={"id":c.action_id,"status":"failed","step":c.index,"error":why}
 	emit_receipt()
 	if c.has("job_id") and b.world.work.jobs.get(b.id,{}).get("id")==c.job_id:b.world.work.stop(b.id,false)
@@ -334,6 +336,7 @@ func tick()->void:
 	var actor:Dictionary=w.actors[id]
 	var step:Dictionary=c.basic_plan.steps[c.index]
 	if b.clock>=c.until:receipt("plan_timed_out");return
+	if c.get("shore_project",false) and (not b.eligible() or w.hunger.rank(id)>=2 or w.director.model_controlled(id) or w.activities.following.has(id) or b.busy()):receipt("project_interrupted");return
 	if c.has("star_job") and w.work.jobs.get(id,{}).get("id")==c.star_job and w.resort.using(id)=="stars":
 		c.erase("star_job");b.route=null;receipt("");return
 	if c.has("job_id"):
@@ -509,14 +512,16 @@ func tick()->void:
 			if actor.region_id!="home" or not w.terrain_surface(actor.region_id,p):receipt("not_land");return
 			if w._routes.has(id):return
 			var creations:RefCounted=w.flower_creation.creations
+			if c.get("shore_project",false) and step.action=="name_place" and not creations.shore_owns_bench():receipt("protected_or_missing");return
 			creations.last_refusal.erase(id)
 			var issue:Dictionary=creations.check(id,step.action,step)
 			if not issue.is_empty():
 				creations.last_refusal[id]=issue;receipt(issue.error);return
 			var solid:bool=step.action=="place_piece" and not creations.Catalog.get(step.get("item"),{}).get("walkable",true)
-			if w.point(actor).distance_to(p)>2 or (solid and creations.box(p).has_point(w.point(actor))):
+			var set_beside:bool=solid or c.get("shore_project",false)
+			if w.point(actor).distance_to(p)>2 or (set_beside and creations.box(p).has_point(w.point(actor))):
 				if c.has("piece_arrival"):receipt("route_interrupted");return
-				if solid or step.action!="place_piece":
+				if set_beside or step.action!="place_piece":
 					if not w._apply_route(id,creations.approach(id,p)):receipt("unreachable");return
 					b.route=w._routes[id]
 				else:

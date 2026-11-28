@@ -12,3 +12,8 @@ WorldOpening.apply只给新空模板一次初始状态，重复调用不补物�
 
 室外私人箱与房间owner_id从稳定宅地归属得出，公共自动取料排除私人箱，所有操作经原World/Work。共享农箱物资共享不授予其他庄管理权。地图周边pine/moon读取原core的静态预览，未新增旅行/热加载/模型调用。
 
+## 月牙岛钓鱼角 / Crescent Isle fishing nook
+
+正式开局里，空闲且由本地规则控制的小白有机会自己选一个月牙岛的钓鱼角。只选能到达、能下竿、避开原有座位的陆地；到场才按原摆放规则实扣 4 木材，且至少给仓库留 8 木材。摆好与起名分别提交。返岛日志按实际提交显示进展，「去看看」只移动镜头。中途读档保留已摆长椅，不恢复剩余任务；关游戏不会推进项目。不调用模型。
+
+In a standard opening, an idle, locally controlled Xiaobai can choose a fishing spot on Crescent Isle. The bench uses four real wood and leaves at least eight in storage. Placing and naming are separate commits. The return log reflects what happened, and Go see moves only the camera. Loading keeps a placed bench and stops the old task. The project does not advance with the game closed or call a model.

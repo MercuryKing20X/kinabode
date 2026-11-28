@@ -3,6 +3,8 @@ extends RefCounted
 static var Catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://content/world-pieces.json"))
 const LIMIT := 800
 const CHANGE_LIMIT := 200
+const SHORE_RESIDENT := "codex"
+const SHORE_ANCHOR := "moon.lookout"
 var flowers_ref: WeakRef
 var flowers: RefCounted:
 	get: return flowers_ref.get_ref()
@@ -19,6 +21,8 @@ const RemovalLines={
 var changes := []
 var summaries := {}
 var projects := {}
+var shore_project := {}
+var shore_try_at := 45.0
 var diary_writer: Callable
 var sequence := 0
 var seen := 0
@@ -287,6 +291,43 @@ func local_piece(id:String)->Dictionary:
 		if check(id,"place_piece",step).is_empty():return step
 	return {}
 
+func shore_plan(id:String, now:float)->Dictionary:
+	var w:RefCounted=flowers.world
+	if id!=SHORE_RESIDENT or not w.open_life or not shore_project.is_empty() or now<shore_try_at or w.actors[id].region_id!="home" or w.storage.count("wood")<8+int(Catalog.bench.material.wood):return {}
+	shore_try_at=now+30.0
+	var lookout:Array=w.map_anchor(SHORE_ANCHOR)
+	if lookout.size()!=2:return {}
+	var anchor:=Vector2(lookout[0],lookout[1]).round()
+	var cells:Array[Vector2]=[]
+	for y in range(-13,14):
+		for x in range(-13,14):
+			if x*x+y*y<=169:cells.append(anchor+Vector2(x,y))
+	cells.sort_custom(func(a:Vector2,b:Vector2):return a.distance_squared_to(anchor)<b.distance_squared_to(anchor))
+	var facilities:Array[Vector2]=[]
+	for site in w.leisure.sites.values():
+		if site.region_id=="home" and w.point(site).distance_squared_to(anchor)<256:facilities.append(w.point(site))
+	for p in cells:
+		if facilities.any(func(at:Vector2):return at.distance_squared_to(p)<12.25):continue
+		var land:bool=true
+		for edge in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			if not w.catalog.on_land(w.catalog.regions.home,p+edge):land=false;break
+		if not land:continue
+		var position:Array=[p.x,p.y]
+		var bench:Dictionary={"action":"place_piece","item":"bench","position":position}
+		if not check(id,"place_piece",bench).is_empty() or w.fishing.fishing_island("home",p)!="moon" or w.fishing.probe_position("home",p).is_empty() or w.route_between("home",w.point(w.actors[id]),p).is_empty():continue
+		return {"reason":phrase("想在能钓鱼的岸边，留个坐下来看海的地方。","I want somewhere to sit and watch the sea by the fishing shore."),"steps":[bench,{"action":"name_place","position":position,"label":phrase("等鱼来的地方","Where the Fish Find Us")}]}
+	return {}
+
+func shore_owns_bench()->bool:
+	if shore_project.is_empty():return false
+	var piece:Dictionary=pieces.get(flowers.key("home",flowers.point(shore_project)),{})
+	return piece.get("owner")==SHORE_RESIDENT and piece.get("item")=="bench" and piece.get("created")==shore_project.placed
+
+func stop_shore_project(reason:String)->void:
+	if shore_project.is_empty() or int(shore_project.named)>0 or not str(shore_project.stop).is_empty():return
+	shore_project.stop="blocked" if reason in ["protected_or_missing","route_interrupted","unreachable","too_far","plan_timed_out"] else "paused"
+	flowers.world.revision+=1
+
 func write_diary(id:String, text:String, reason:String)->String:
 	var w:RefCounted=flowers.world
 	var actor:Dictionary=w.actors[id]
@@ -344,11 +385,18 @@ func commit(id: String, action: String, step: Dictionary, reason: String) -> Str
 		var piece: Dictionary = pieces.get(key,{})
 		if not valid_label(step.get("label")):return "invalid_label"
 		piece.label=step.label
-		record(id,"named",piece.item,region,p,reason,step.label)
+		var named_row:=record(id,"named",piece.item,region,p,reason,step.label)
+		if id==SHORE_RESIDENT and w.director.brains[id].current.get("shore_project",false):
+			shore_project.named=named_row.id
+			shore_project.label=step.label
 		return ""
+	var is_shore:bool=id==SHORE_RESIDENT and w.director.brains[id].current.get("shore_project",false)
+	if is_shore and w.storage.count("wood")<8+int(Catalog.bench.material.wood):return "insufficient_materials"
 	if not w.storage.take(Catalog[step.item].material).ok:return "insufficient_materials"
 	var row := record(id,"placed",step.item,region,p,reason)
 	pieces[key]={"item":step.item,"owner":id,"region":region,"position":[p.x,p.y],"label":"","created":row.id}
+	if is_shore:
+		shore_project={"position":[p.x,p.y],"placed":row.id,"named":0,"stop":"","label":""}
 	if step.item=="sign":pieces[key].author=row.controller
 	if not Catalog[step.item].walkable:
 		solids[Vector2i(p)]=true
@@ -356,11 +404,20 @@ func commit(id: String, action: String, step: Dictionary, reason: String) -> Str
 	return ""
 
 func saved() -> Dictionary:
-	return {"pieces":pieces,"changes":changes,"summaries":summaries,"sequence":sequence,"seen":seen,"projects":projects}
+	var data:Dictionary={"pieces":pieces,"changes":changes,"summaries":summaries,"sequence":sequence,"seen":seen,"projects":projects}
+	if not shore_project.is_empty():data["shore_project"]=shore_project
+	return data
 
 func valid(data: Variant, actors: Dictionary) -> bool:
 	if not data is Dictionary or not data.get("pieces") is Dictionary or data.pieces.size()>LIMIT or not data.get("changes") is Array or data.changes.size()>1200 or not data.get("summaries") is Dictionary or data.summaries.size()>90:return false
 	if not whole(data.get("sequence"),9007199254740991) or not whole(data.get("seen"),data.sequence):return false
+	var shore:Variant=data.get("shore_project",{})
+	if not shore is Dictionary:return false
+	if not shore.is_empty():
+		var p:Vector2=flowers.point(shore)
+		if not actors.has(SHORE_RESIDENT) or not p.is_finite() or not flowers.world.terrain_surface("home",p) or not whole(shore.get("placed"),data.sequence) or shore.placed<1 or not whole(shore.get("named"),data.sequence) or shore.get("stop") not in ["","paused","blocked"]:return false
+		if shore.named!=0 and (shore.named<=shore.placed or shore.stop!="" or not valid_label(shore.get("label"))):return false
+		if shore.named==0 and shore.get("label")!="":return false
 	if not data.get("projects",{}) is Dictionary:return false
 	for id in data.get("projects",{}):
 		if not actors.has(id) or not valid_label(data.projects[id],true):return false
@@ -400,5 +457,8 @@ func restore(data: Dictionary) -> void:
 	changes=data.get("changes",[]).duplicate(true)
 	summaries=data.get("summaries",{}).duplicate(true)
 	projects=data.get("projects",{}).duplicate(true)
+	shore_project=data.get("shore_project",{}).duplicate(true)
+	if not shore_project.is_empty() and int(shore_project.named)==0 and str(shore_project.stop).is_empty():shore_project.stop="paused"
+	shore_try_at=45.0
 	sequence=int(data.get("sequence",0))
 	seen=int(data.get("seen",0))

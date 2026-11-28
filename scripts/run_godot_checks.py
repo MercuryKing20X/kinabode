@@ -273,9 +273,11 @@ for script in ["test_moon_fishing_mouse.gd","test_rod_tip_binding.gd","test_run_
 for script in ["test_direct_grill.gd","test_direct_grill_mouse.gd","test_new_fish.gd","test_direct_grill_refuel.gd"]:
     with temporary_directory(prefix="youqi-test-") as directory:
         run([ENGINE,"--headless","--path","godot","--script","tests/"+script],dict(os.environ,HABITAT_DATA_DIR=directory))
-for script in ["test_world_door.gd","test_world_placement.gd","test_world_checkpoints.gd","test_world_catalog_r4.gd","test_world_actions_r4.gd"]:
+for script in ["test_world_door.gd","test_world_placement.gd","test_world_checkpoints.gd","test_world_catalog_r4.gd","test_world_actions_r4.gd","test_crescent_project.gd"]:
     with temporary_directory(prefix="youqi-test-") as directory:
-        run([ENGINE,"--headless","--path","godot","--script","tests/"+script],dict(os.environ,HABITAT_DATA_DIR=directory))
+        env=dict(os.environ,HABITAT_DATA_DIR=directory)
+        if script=="test_crescent_project.gd":env["HABITAT_WORLD_SEED"]="19"
+        run([ENGINE,"--headless","--path","godot","--script","tests/"+script],env)
 with temporary_directory(prefix="youqi-test-") as directory:
     run([ENGINE,"--headless","--path","godot","--script","tests/test_world_self_meal.gd"],dict(os.environ,HABITAT_DATA_DIR=directory))
 
