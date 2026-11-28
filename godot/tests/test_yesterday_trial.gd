@@ -40,6 +40,11 @@ func run()->void:
 	if mode=="play":
 		game.company.return_scene.clear()
 		w.activities.set_followers([],[],false)
+		w.director.set_all_enabled(false)
+		advance()
+		w.director.routines[WHITE].set_enabled(true)
+		w.director.routines[BLUE].set_enabled(true)
+		w.director.brains[BLUE].next_decision=w.director.time+1
 		game.view.follow_actor=WHITE
 		game.view.follow_player=true
 		game.save_enabled=true
