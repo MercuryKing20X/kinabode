@@ -37,6 +37,7 @@ var dismissed:=false
 var refresh_time:=0.0
 var feedback:=""
 var notifications_embedded:=false
+var embedded_fish_details:=false
 var start_host_on_invite:=false
 var all_fishers:CheckBox
 func setup(source: RefCounted,host:Node=null) -> void:
@@ -186,10 +187,15 @@ func refresh() -> void:
 	stop_button.visible=job.get("intent")=="fish";stock_button.visible=not entry.is_empty();release_button.visible=not entry.is_empty()
 	if entry.is_empty():targets.hide()
 	strip.offset_top=-224 if targets.visible else -190
-	strip.visible=not dismissed and (job.get("intent")=="fish" or not entry.is_empty() or not feedback.is_empty())
-	reopen_button.visible=dismissed and not active.is_empty()
+	strip.visible=(not notifications_embedded or embedded_fish_details) and not dismissed and (job.get("intent")=="fish" or not entry.is_empty() or not feedback.is_empty())
+	reopen_button.visible=not notifications_embedded and dismissed and not active.is_empty()
 	reopen_button.text=T("activities.reopen")%[pending_count,active.size()-pending_count]
-	if notifications_embedded:strip.hide();reopen_button.hide()
+func set_embedded_fish_details(open:bool)->void:
+	if notifications_embedded and embedded_fish_details==open:return
+	notifications_embedded=true
+	embedded_fish_details=open
+	refresh()
+
 func _process(delta: float) -> void:
 	if world==null:return
 	refresh_time+=delta

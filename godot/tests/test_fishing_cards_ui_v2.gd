@@ -49,6 +49,12 @@ func run()->void:
 		check(pending.size()==5,"five real independent fish caught")
 		game.chat.hide();game.island_hud.refresh();await process_frame;await process_frame
 		var hud:Node=game.island_hud
+		var strip_flashes:Array=[]
+		dock.strip.visibility_changed.connect(func():strip_flashes.append(dock.strip.visible))
+		for tick in range(8):
+			dock.refresh()
+			hud.refresh()
+		check(strip_flashes.is_empty() and not dock.strip.visible,"independent refresh timers never flash the old bottom-right strip")
 		var controls:Array=UI.descendants(hud.notifications)
 		for dimensions in [Vector2i(1280,800),Vector2i(960,640)]:
 			root.size=dimensions;hud.notices_signature="";hud.refresh();await process_frame;await process_frame

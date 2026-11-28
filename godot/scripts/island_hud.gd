@@ -785,8 +785,7 @@ func refresh()->void:
 	if game.proposal_panel.visible and expanded_notice!="proposal":game.proposal_panel.hide()
 	if expanded_notice=="proposal" and not game.proposal_panel.visible:expanded_notice=""
 	if expanded_notice=="fish" and not game.fishing_panel.visible:expanded_notice=""
-	game.action_dock.strip.visible=game.action_dock.strip.visible and expanded_notice=="fish"
-	game.action_dock.reopen_button.hide()
+	game.action_dock.set_embedded_fish_details(expanded_notice=="fish")
 	refresh_card();refresh_context();refresh_notifications()
 	# Chat is a focused surface: keep the bottom toggle available, never overlay its input.
 	if not visible:game.status.hide()
