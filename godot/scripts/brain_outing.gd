@@ -38,9 +38,37 @@ var w:RefCounted:
 	get:return b.world
 var host:Callable
 var meetings:RefCounted
+var yesterday_trial:=OS.get_environment("HABITAT_YESTERDAY_TRIAL")=="1"
+var yesterday_attempted:=0
 func _init(owner:RefCounted)->void:brain=weakref(owner)
 static func phrase(pair:Array)->String:return pair[1 if TranslationServer.get_locale().begins_with("en") else 0]
 static func note(code:String)->String:return phrase(NOTES.get(code,NOTES.outcome_missing))
+
+func yesterday_choice()->Dictionary:
+	if not yesterday_trial or b.id!="codex" or w.actors[b.id].region_id!="home" or meetings==null:return {}
+	var day:int=w.days.day()
+	var peer:="companion-2"
+	var books:RefCounted=w.memories.notebook
+	if day<2 or day==yesterday_attempted or books==null or not w.director.brains.has(peer):return {}
+	if w.actors[peer].region_id!="home" or w.director.model_controlled(peer) or w._routes.has(b.id) or not b.eligible() or not meetings.gate(b.id).is_empty():return {}
+	var entries:Array=books.list_for(b.id,"facts")
+	entries.reverse()
+	for entry in entries:
+		if entry.source!="game" or entry.world_id!=w.world_id or entry.day!=day-1 or not peer in entry.participants:continue
+		var fact:Dictionary=entry.params.get("legacy",{})
+		if fact.get("kind")!="fishing_together" or fact.get("region_id")!="home":continue
+		var pair:Array=[fact.get("catcher_id"),fact.get("peer_id")]
+		if not b.id in pair or not peer in pair:continue
+		var pos:Variant=fact.get("position")
+		if not pos is Array or pos.size()!=2 or not w.catalog._number(pos[0]) or not w.catalog._number(pos[1]):continue
+		var p:=Vector2(pos[0],pos[1])
+		if not p.is_finite() or not w.walkable("home",p):continue
+		yesterday_attempted=day
+		var name:String=Text.resident(w,peer)
+		var line:String=phrase(["%s，昨天钓鱼的地方，今天也去看看海吗？","%s, want to go back to yesterday's fishing spot and watch the sea?"])%name
+		var plan:Dictionary={"activity":"watch_sea","with":peer,"place":"sea","reason":line,"say":line,"minutes":1,"host_id":"recall:"+entry.id+":"+str(day),"recall_id":entry.id,"recall_position":p}
+		return {"action":"watch_sea","outing":true,"score":0.0,"reasons":["yesterday_fishing"],"partner":peer,"ai_plan":plan}
+	return {}
 
 func anchor(place:String)->Vector2:
 	var a:Dictionary=w.actors[b.id]
@@ -162,6 +190,9 @@ func safe_card_text(value:Variant,n:int)->bool:
 func start(plan:Dictionary)->Dictionary:
 	var key:String=plan.activity
 	var region:String=w.actors[b.id].region_id
+	if plan.has("recall_id"):
+		var recall:Dictionary={"ok":true,"region":region,"place":"sea","position":plan.recall_position,"since":b.clock,"key":"watch_sea","phase":"peer_wait","route":null,"id":plan.host_id,"peer_id":plan.host_id,"recall":true}
+		return recall if meetings.send(b.id,recall,plan) else {"ok":false,"error":"interaction_unavailable"}
 	var entry:Dictionary=options(describe()).get(key,{})
 	if entry.is_empty() or not entry.ready:return {"ok":false,"error":entry.get("prerequisite","prerequisite_changed")}
 	var place:String=plan.get("place",entry.places[0])
@@ -237,10 +268,14 @@ func advance(job:Dictionary,plan:Dictionary)->void:
 		"peer_wait":
 			var state:String=meetings.outcome(job.peer_id)
 			if state=="waiting":return
+			if job.get("recall",false) and state=="declined":
+				b.finish("interrupted","companion_unavailable");return
 			if state=="accepted":
 				var seat:Vector2=w.nearest_walkable(job.region,job.position+Vector2(1.8,0))
 				var depart:String=meetings.depart(job.peer_id,seat)
 				if depart=="waiting":return
+				if job.get("recall",false) and depart!="walking":
+					b.finish("interrupted","companion_unavailable");return
 				job["joining"]=depart=="walking"
 			job.phase="walk"
 			if not move(job,job.position):b.finish("failed","unreachable")

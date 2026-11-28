@@ -50,8 +50,9 @@ func send(from:String,job:Dictionary,plan:Dictionary)->bool:
 	var k:String=pair(from,to)
 	if w.director.time<float(cooldown.get(k,0)) or rows.values().any(func(other):return k==pair(other.from,other.to)):return false
 	var row:Dictionary={"id":plan.host_id,"from":from,"to":to,"activity":plan.activity,"place":job.place,"generation":w.session_generation,"until":w.director.time+38,"state":"waiting","reason":str(plan.reason).left(120),"spoken":0}
+	if plan.has("recall_id"):row["recall_id"]=plan.recall_id
 	rows[row.id]=row;cooldown[k]=w.director.time+100
-	trace(row,"heart_peer_delivered",{"reason":row.reason,"model_recipient":w.director.model_controlled(to)})
+	trace(row,"heart_peer_delivered",{"reason":row.reason,"model_recipient":w.director.model_controlled(to),"recall_id":row.get("recall_id","")})
 	var line:String=str(plan.get("say",""))
 	if line.is_empty():line=Text.resident(w,to)+Outing.phrase(["，要一起走走吗？",", want to come along?"])
 	queue(row,from,to,line)
@@ -85,7 +86,7 @@ func decide(row:Dictionary,yes:bool,reason:String,source:String)->void:
 	if yes:row["join_until"]=w.director.time+45
 	trace(row,"heart_peer_decided",{"decision":row.state,"reason":reason,"source":source})
 	queue(row,row.to,row.from,reason)
-	if not yes and not row.get("celebration",false):queue(row,row.from,row.to,Outing.phrase(["那我自己走一小段啦。","I'll take a little walk on my own, then."]))
+	if not yes and not row.get("celebration",false) and not row.has("recall_id"):queue(row,row.from,row.to,Outing.phrase(["那我自己走一小段啦。","I'll take a little walk on my own, then."]))
 func queue(row:Dictionary,who:String,to:String,line:String)->void:
 	if not safe_line(line) or int(row.spoken)>=4:return
 	row.spoken+=1
@@ -96,6 +97,7 @@ func tick()->void:
 		if not active_source(row):close(row.id,"source_ended");continue
 		if row.state!="waiting":continue
 		var why:String=gate(row.to)
+		if row.has("recall_id") and (w.director.model_controlled(row.to) or w.actors[row.to].region_id!=w.actors[row.from].region_id or (w._routes.has(row.to) and not is_same(w._routes[row.to],w.director.brains[row.to].route))):why="refuse_command"
 		if row.get("celebration",false):
 			if w.actors[row.from].region_id!=w.actors[row.to].region_id:why="other_island"
 			elif why.is_empty() and w.point(w.actors[row.to]).distance_to(game.project_host.celebration.point)>36:why="too_far"

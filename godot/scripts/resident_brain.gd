@@ -602,6 +602,10 @@ func _advance_body(delta:float)->void:
 	if world.activities.following.has(id):
 		follow()
 		return
+	var recall:Dictionary=intention.outings.yesterday_choice()
+	if not recall.is_empty():
+		start(recall,[recall])
+		return
 	if begin_return_visit(routine,delta):return
 	if not world.open_life and clock>=routine.next_decision:
 		var idle_choice:Dictionary={"action":"legacy_idle","score":0.0,"reasons":["schedule"],"partner":""}
