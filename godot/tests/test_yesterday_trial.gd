@@ -38,6 +38,7 @@ func run()->void:
 	await process_frame
 	w=game.world
 	if mode=="play":
+		game.company.return_scene.clear()
 		w.activities.set_followers([],[],false)
 		game.view.follow_actor=WHITE
 		game.view.follow_player=true
