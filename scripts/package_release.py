@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export licensed, offline-playable desktop bundles using installed Godot templates."""
-import argparse, hashlib, json, os, shutil, subprocess, tempfile, zipfile
+import argparse, hashlib, json, os, plistlib, shutil, subprocess, tempfile, zipfile
 from pathlib import Path
 from godot_runtime import godot_executable
 ROOT=Path(__file__).resolve().parents[1]
@@ -8,16 +8,16 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--platform', choices=['all','Windows','macOS','Linux'], default='all')
 p.add_argument('--output',type=Path,default=ROOT/'build')
 a=p.parse_args();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
-version='0.8.1'
-readme=f'''有栖 / Kinabode v{version}
+version='0.9.0'
+readme=f'''Ai Bay / 有栖·AI摸鱼岛 v{version}
 
 打开 / Open
-Windows: 双击 Kinabode.exe。SmartScreen: 更多信息 → 仍要运行。
-Windows: Double-click Kinabode.exe. SmartScreen: More info → Run anyway.
-macOS: 解压后右键 Kinabode.app → 打开（未公证，ad-hoc签名）。
-macOS: Extract, then right-click Kinabode.app → Open (ad-hoc signed, not notarized).
-Linux: 双击 Kinabode.x86_64；必要时 chmod +x Kinabode.x86_64。
-Linux: Double-click Kinabode.x86_64; if needed, chmod +x Kinabode.x86_64.
+Windows: 双击 Ai Bay.exe。SmartScreen: 更多信息 → 仍要运行。
+Windows: Double-click Ai Bay.exe. SmartScreen: More info → Run anyway.
+macOS: 解压后右键 Ai Bay.app → 打开（未公证，ad-hoc签名）。
+macOS: Extract, then right-click Ai Bay.app → Open (ad-hoc signed, not notarized).
+Linux: 双击 Ai Bay.x86_64；必要时 chmod +x 'Ai Bay.x86_64'。
+Linux: Double-click Ai Bay.x86_64; if needed, chmod +x 'Ai Bay.x86_64'.
 
 不接 AI 也能完整游玩；本地玩法不需要 Python。
 The full game works offline without AI or Python.
@@ -41,7 +41,7 @@ See LICENSE, CREDITS.md and font licenses.
 for name in ['about.md','about.en.md']:
  dest=ROOT/'godot/content/about'/name;dest.parent.mkdir(exist_ok=True);shutil.copy2(ROOT/'docs'/name,dest)
 records=[]
-for preset,slug,exe in [('Windows','windows','Kinabode.exe'),('macOS','macos','Kinabode.zip'),('Linux','linux','Kinabode.x86_64')]:
+for preset,slug,exe in [('Windows','windows','Ai Bay.exe'),('macOS','macos','Ai Bay.zip'),('Linux','linux','Ai Bay.x86_64')]:
  if a.platform not in ['all',preset]:continue
  folder=out/slug
  if folder.exists():shutil.rmtree(folder)
@@ -67,21 +67,25 @@ for preset,slug,exe in [('Windows','windows','Kinabode.exe'),('macOS','macos','K
   apps=list(folder.glob('*.app'))
   if len(apps)!=1:raise RuntimeError('Expected one macOS app')
   app=apps[0]
-  if app.name!='Kinabode.app':app.rename(folder/'Kinabode.app')
+  if app.name!='Ai Bay.app':app=app.rename(folder/'Ai Bay.app')
+  info=app/'Contents/Info.plist'
+  with info.open('rb') as f:metadata=plistlib.load(f)
+  metadata.update(CFBundleDisplayName='Ai Bay',CFBundleName='Ai Bay')
+  with info.open('wb') as f:plistlib.dump(metadata,f)
   # Official Rust dependency panic strings include the CI runner's home path.
   # Replace only that exact prefix with an equal-length neutral build path;
   # offsets and executable instructions stay unchanged. Never edit templates.
-  for binary in (folder/'Kinabode.app/Contents/MacOS').iterdir():
+  for binary in (app/'Contents/MacOS').iterdir():
    data=binary.read_bytes();old=b'/' + b'Users/runner/';new=b'/build/runner/'
    assert len(old)==len(new)
    count=data.count(old);binary.write_bytes(data.replace(old,new));binary.chmod(0o755)
    print('Neutralized official CI diagnostic path prefixes:',count,flush=True)
-  subprocess.run(['codesign','--force','--deep','--sign','-',str(folder/'Kinabode.app')],check=True)
+  subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
  elif preset=='Linux':(folder/exe).chmod(0o755)
  for name in ['LICENSE','CREDITS.md']:shutil.copy2(ROOT/name,folder/name)
  for source in (ROOT/'godot/assets/fonts').glob('*OFL*'):shutil.copy2(source,folder/source.name)
  (folder/'README.txt').write_text(readme,encoding='utf-8')
- archive=out/f'Kinabode-v{version}-{slug}.zip'
+ archive=out/f'Ai-Bay-v{version}-{slug}.zip'
  with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   for file in sorted(folder.rglob('*')):
    if file.is_file():z.write(file,file.relative_to(folder))

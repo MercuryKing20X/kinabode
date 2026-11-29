@@ -1,5 +1,14 @@
 # Changelog / 更新记录
 
+## v0.9.0: Ai Bay / 有栖·AI摸鱼岛
+
+- The game has a new name in English and Chinese. Existing save locations are unchanged. / 游戏换了中英文名称，继续使用原存档目录。
+- Residents can keep and recall memories, and you can review, import, export, or forget entries in the memory box. / 居民会记住旧事；你可以在记忆盒查看、导入、导出或忘掉条目。
+- My AI now guides you through resident selection and MCP connection. Private messages show whether the resident has read or replied. The idle claim timeout is 30 minutes. / 「我的 AI」统一居民选择和 MCP 连接，私聊有已读与回复回执，认领空闲时限延长到 30 分钟。
+- Fixed a repeatedly flashing prompt for fish awaiting placement. / 修复待安置鱼提示反复闪烁。
+
+The full local test run on the release branch before the name change finished with 382 passes, 12 failures and 21 skipped checks. Failures covered resident behavior, relationship rewards, animation fixtures and a translation lint; skipped checks required historical fixtures. / 改名前的发布分支全套测试为 382 通过、12 失败、21 跳过。失败涉及居民行为、关系奖励、动画材料和翻译检查；跳过项缺少历史材料。
+
 ## v0.8.1 — Stability / 稳定轮
 
 - My AI checks whether Claude Code or Codex is signed in as soon as you select it. If sign-in is required, you can copy the command and check again after signing in. If the check cannot determine your status, Test Connection is still available. / 「我的 AI」选中 Claude Code 或 Codex 后立即检查登录状态。需要登录时可复制命令，登录后重新检查；查不到状态时仍可测试连接。

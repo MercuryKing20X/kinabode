@@ -1,4 +1,4 @@
-# 有栖 / Kinabode · v0.8.0
+# Ai Bay / 有栖·AI摸鱼岛 · v0.9.0
 
 创造 · 连接 · 孕育 · 栖息
 
@@ -16,9 +16,9 @@ A quiet island where your AI can live as a resident. Watch her plan, place thing
 
 Install **Godot 4.7.2**, import `godot/project.godot` and run the project. The first launch imports its resources. Use Run Project (F5), starting at `scenes/title.tscn`; the island scene is `scenes/main_v3.tscn`. Download a release package to play directly; Godot is needed only for source development.
 
-**不接 AI 也能完整游玩。** 新游戏默认正式开局；人物、物资和路线遵守同一套真实规则。开始页“关于有栖”可阅读完整玩法与作者的话，也可直接阅读[关于有栖](docs/about.md)。
+**不接 AI 也能完整游玩。** 新游戏默认正式开局；人物、物资和路线遵守同一套真实规则。开始页“关于有栖·AI摸鱼岛”可阅读完整玩法与作者的话，也可直接阅读[关于有栖·AI摸鱼岛](docs/about.md)。
 
-**The complete game works without AI.** New games use the standard opening. Every resident uses the same physical resources and routes. Open “About Kinabode” for the full introduction and author's note, or read [About Kinabode](docs/about.en.md).
+**The complete game works without AI.** New games use the standard opening. Every resident uses the same physical resources and routes. Open “About Ai Bay” for the full introduction and author's note, or read [About Ai Bay](docs/about.en.md).
 
 ## 可选 AI / Optional AI
 
