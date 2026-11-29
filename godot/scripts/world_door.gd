@@ -3,7 +3,7 @@ extends Node
 const PORT := 17642
 const MAX_BODY := 16384
 const MAX_HEADER := 4096
-const LEASE_MS := 300000
+const LEASE_MS := 30 * 60 * 1000
 const ADDRESS := "127.0.0.1"
 const VERSION := "2025-11-25"
 const VERSIONS := ["2024-11-05","2025-03-26","2025-06-18",VERSION]

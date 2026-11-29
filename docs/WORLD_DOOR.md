@@ -1,6 +1,6 @@
 # Local MCP and HTTP
 
-The Advanced section of My AI keeps the existing localhost interface for programs. The server starts closed and only accepts authenticated HTTP requests on `127.0.0.1:17642`. Sending a browser Origin other than the exact local origin is rejected. The game stores a randomly generated bearer secret separately from the save. Lease IDs are temporary; releasing a lease, selecting the resident in My AI, disabling access or five minutes of client inactivity returns the lease. Residents selected for background thinking cannot also be leased.
+The Advanced section of My AI keeps the existing localhost interface for programs. The server starts closed and only accepts authenticated HTTP requests on `127.0.0.1:17642`. Sending a browser Origin other than the exact local origin is rejected. The game stores a randomly generated bearer secret separately from the save. Lease IDs are temporary; releasing a lease, selecting the resident in My AI, disabling access or 30 minutes of client inactivity releases the resident. A request with a valid lease, including an `events` call that returns no events, renews the idle period. Residents selected for background thinking cannot also be leased.
 
 To connect Codex or Claude as a player, see [My AI](AI_CONNECTION.md). For your own program, open My AI, expand Advanced, enable program access, and use the local address and key shown in the panel. Keep the key local. Rotating the key invalidates the old one. Press Space to return the view to the player after watching a visiting resident.
 
