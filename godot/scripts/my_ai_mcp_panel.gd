@@ -71,7 +71,7 @@ func setup(host:Node)->void:
 		item.name="MyAIMcp_"+id;client_buttons[id]=item
 	var mcp_actions:=HBoxContainer.new();mcp_options.add_child(mcp_actions)
 	instructions=control_button(mcp_actions,"",copy_agent);instructions.name="MyAIMcpInstructions"
-	bind_text(instructions,"复制认领指令","Copy claim instructions")
+	bind_text(instructions,"2. 复制认领指令","2. Copy claim instructions")
 	if door!=null:
 		var rotate:=control_button(mcp_options,"",confirm_rotation)
 		bind_text(rotate,"更换钥匙","Rotate key")
@@ -93,7 +93,7 @@ func setup(host:Node)->void:
 	move_in.add_theme_stylebox_override("normal",surface("526b45","abc083",7))
 	move_in.add_theme_stylebox_override("hover",surface("637e50","c1d499",7))
 	configure_client=control_button(actions,"",copy_client);configure_client.name="MyAIMcpConfigure";configure_client.custom_minimum_size.x=105
-	bind_text(configure_client,"复制配置","Copy setup")
+	bind_text(configure_client,"1. 复制配置","1. Copy setup")
 	configure_client.add_theme_stylebox_override("normal",surface("526b45","abc083",7))
 	configure_client.add_theme_stylebox_override("hover",surface("637e50","c1d499",7))
 	if door!=null:door.changed.connect(update_mcp)
@@ -205,7 +205,7 @@ func copy_client()->void:
 		"codex":DisplayServer.clipboard_set(codex_command())
 		"claude":DisplayServer.clipboard_set(claude_command())
 		_:DisplayServer.clipboard_set("http://127.0.0.1:%d/mcp\nBearer key file: %s"%[door.PORT,door.directory.path_join("world-door-token")])
-	summary.text=phrase("已复制配置。","Setup copied.")
+	summary.text=phrase("已复制。请填入客户端的 MCP 设置。","Copied. Add it in your client's MCP settings.") if selection=="other" else phrase("已复制。请粘贴到终端并按回车。","Copied. Paste into Terminal and press Enter.")
 
 func copy_agent()->void:
 	if door==null or not door.server.is_listening():return
@@ -214,7 +214,10 @@ func copy_agent()->void:
 	DisplayServer.clipboard_set(phrase(
 		"通过有栖 MCP 的 claim 认领居民 %s，client 填 %s。用 events 读取消息，并用 reply 携带 message_id 回复私聊。用 look 观察，act 执行动作，等 action_finished 确认完成。结束时 release。",
 		"Use Kinabode MCP claim for resident %s with client %s. Read messages with events and reply to private messages with reply and their message_id. Use look to observe, act to act, and wait for action_finished. Release when done.")%[id,client])
-	summary.text=phrase("已复制 Agent 指令。","Agent instructions copied.")
+	summary.text=phrase("已复制。请粘贴到 %s 的聊天中。","Copied. Paste into your %s chat.")%claim_chat_name()
+
+func claim_chat_name()->String:
+	return phrase("所选客户端","client") if selection=="other" else CLIENTS[selection]
 
 static func door_label(value:String)->String:
 	match value:
@@ -255,9 +258,16 @@ func update_mcp()->void:
 	toggle.text=phrase("关门","Close door") if mode=="mcp" else phrase("断开","Disconnect")
 	var details:=PackedStringArray()
 	if door==null:
-		details.append(phrase("进岛后开门、复制配置。","Open the door and copy setup on the island.") if mode=="mcp" else phrase("保存后进岛时连接。","Connects on entry after saving."))
+		details.append(phrase("开始页只保存选择。进岛后打开右上角「我的 AI」，再点「开门」。","This screen only saves your choice. On the island, open My AI at the top right and select Open door.") if mode=="mcp" else phrase("保存后进岛时连接。","Connects on entry after saving."))
 	elif mode=="mcp" and not live:
-		details.append(phrase("开门后可复制配置和认领指令。","Setup and claim commands are available when the door is open."))
+		details.append(phrase("选好居民和客户端，再点右下角「开门」。开门后按两步连接。","Choose a resident and client, then select Open door below for the two setup steps."))
+	elif mode=="mcp":
+		if selection=="other":
+			details.append(phrase("1. 复制配置：在同一台电脑的客户端里添加 HTTP MCP 地址，用钥匙文件中的值做 Bearer 认证。","1. Copy setup: Add the HTTP MCP URL in a client on this computer. Use the value in the key file for Bearer authentication."))
+		else:
+			details.append(phrase("1. 复制配置：粘贴到终端并按回车。配置后重新打开 %s。","1. Copy setup: Paste into Terminal and press Enter. Then reopen %s.")%claim_chat_name())
+		details.append(phrase("2. 复制认领指令：粘贴到 %s 的聊天中并发送。","2. Copy claim instructions: Paste into your %s chat and send.")%claim_chat_name())
+		details.append(phrase("居民旁显示「已认领」才算接上。","Your resident is connected when marked Claimed."))
 	elif mode!="mcp" and not game.island_ai.rows.is_empty():
 		details.append(game.island_ai.status_text(true))
 	for id in picks:
