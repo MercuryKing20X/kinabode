@@ -62,6 +62,7 @@ func _ready()->void:
 func _refresh()->void:
 	language="en" if Text.revision().begins_with("en") else "zh"
 	heading.text=Text.text("title.name")
+	get_window().title=heading.text
 	slogan.text=Text.text("title.slogan")
 	for child in menu.get_children():menu.remove_child(child);child.queue_free()
 	if FileAccess.file_exists(data_dir.path_join("island-v2.json")):_button("continue",func():_enter())

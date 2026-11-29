@@ -24,9 +24,9 @@ func run()->void:
 	# Verify her actual first paragraph, while retaining the contact anchor.
 	var author_anchor:String="本作由ChatGPT 6.1 Sol 编写，游戏会持续更新 ，已经在GitHub开源，有想法自己实现，有地图自己拓展，有bug自己修复。"
 	check(author_anchor in text and "MercuryFantasy" in text,"fallback loads whole Chinese document")
-	check("关于有栖（Kinabode）" in text,"fallback renders authoritative Chinese document head")
+	check("关于有栖·AI摸鱼岛" in text,"fallback renders authoritative Chinese document head")
 	check("2026年11月    水星" in text,"fallback renders authoritative Chinese document tail")
-	print("ABOUT_FALLBACK_RENDER ",JSON.stringify({"characters":text.length(),"head":"关于有栖（Kinabode）" in text,"author_first_paragraph":author_anchor in text,"contact":"MercuryFantasy" in text,"tail":"2026年11月    水星" in text}))
+	print("ABOUT_FALLBACK_RENDER ",JSON.stringify({"characters":text.length(),"head":"关于有栖·AI摸鱼岛" in text,"author_first_paragraph":author_anchor in text,"contact":"MercuryFantasy" in text,"tail":"2026年11月    水星" in text}))
 	check(panel._inline("**strong** [site](https://example.com)")=="[b]strong[/b] [url=https://example.com]site[/url]","bold and browser link markup")
 	check(panel._inline("[url=bad]literal").begins_with("[lb]url=bad]"),"document text cannot inject BBCode")
 	var im:=Image.create(4,4,false,Image.FORMAT_RGBA8);im.fill(Color.RED);im.save_png(directory.path_join("optional.png"))

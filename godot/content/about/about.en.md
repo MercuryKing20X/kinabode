@@ -1,4 +1,4 @@
-# About Kinabode
+# About Ai Bay
 
 This game was written by ChatGPT 6.1 Sol. It will keep receiving updates and is already open source on GitHub: if you have an idea, make it happen; if you have a map, expand the world; if you find a bug, fix it.
 For anything else, you can contact the author using the details at the bottom.

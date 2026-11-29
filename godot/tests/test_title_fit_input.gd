@@ -20,7 +20,8 @@ func run()->void:
 			for locale in ["zh","en"]:
 				check(await UI.click(self,title.languages.get_node(locale)),"language click "+locale)
 				await frames()
-				check(title.heading.text==("Kinabode" if locale=="en" else "有栖 · 世界"),"localized title")
+				var expected_title: String = "Ai Bay" if locale=="en" else "有栖·AI摸鱼岛"
+				check(title.heading.text==expected_title and root.title==expected_title,"localized title and window caption")
 				check(await UI.click(self,title.menu.get_node("about")),"about opens by real input")
 				await frames();var panel:Node=title.about_panel
 				check(panel.visible,"about visible")

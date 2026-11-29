@@ -374,6 +374,7 @@ func _ready() -> void:
 	font.base_font = load("res://assets/fonts/NotoSansSC.ttf") as Font
 	font.variation_opentype = {"wght": 500};ui_font=font
 	language=LocalText.configure(data_dir)
+	get_window().title=T("title.name")
 	get_tree().node_added.connect(_apply_window_font_deferred)
 	get_tree().node_added.connect(_mark_locale_deferred)
 	if not LocalText.events.changed.is_connected(refresh_locale):LocalText.events.changed.connect(refresh_locale)
@@ -2836,7 +2837,7 @@ func _finish_window_close()->void:
 	get_tree().quit()
 
 func refresh_locale()->void:
-	get_window().title=T("storage.window_title")
+	get_window().title=T("title.name")
 	language="en" if LocalText.revision().begins_with("en") else "zh"
 	if status!=null and status.text!=str(status.get_meta("external_receipt","")):status.text=LocalText.receipt(status.text)
 	_refresh_main_locale(self)
